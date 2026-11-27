@@ -2007,7 +2007,7 @@ function renderDeliveriesTable(data, targetEl) {
     const tbody = (typeof targetEl !== 'undefined' && targetEl) ? targetEl : (typeof misarGmRenderTarget === 'function' ? misarGmRenderTarget('deliveriesTableBody') : document.getElementById('deliveriesTableBody'));
     if (!tbody) return;
     if (!data.length) {
-        tbody.innerHTML = '<tr><td colspan="11" style="text-align:center; padding:20px;">لا يوجد مناديب</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="12" style="text-align:center; padding:20px;">لا يوجد مناديب</td></tr>';
         return;
     }
     tbody.innerHTML = data.map(d => {
@@ -2020,14 +2020,18 @@ function renderDeliveriesTable(data, targetEl) {
         };
         const statusText = statusMap[d.status] || d.status;
         const lastLogin = d.last_login ? new Date(d.last_login).toLocaleDateString('ar-EG') : 'غير معروف';
+        const orderCount = d.order_count || 0;
         return `<tr>
             <td>${img}</td>
             <td>${escapeHTML(d.name || 'غير معروف')}</td>
-            <td>${escapeHTML(d.phone || '')}</td>
-            <td>${escapeHTML(d.email || '')}</td>
-            <td>${escapeHTML(d.governorate || '')}</td>
-            <td>${escapeHTML(d.center || '')}</td>
+            <td>${escapeHTML(d.phone || '-')}</td>
+            <td>${escapeHTML(d.email || '-')}</td>
+            <td>${escapeHTML(d.governorate || '-')}</td>
+            <td>${escapeHTML(d.center || '-')}</td>
             <td>${passwordCellHtml(d.id)}</td>
+            <td>${orderCount > 0
+                ? `<button class="pending-badge" style="cursor:pointer;border:none;" title="عرض طلبات هذا المندوب" onclick="openOrdersForUser('delivery','${d.id}', '${escapeHTML(d.name || '')}')">${orderCount}</button>`
+                : `<span class="pending-badge">0</span>`}</td>
             <td>${new Date(d.created_at).toLocaleDateString('ar-EG')}</td>
             <td>${lastLogin}</td>
             <td><span class="status-badge ${d.status}">${statusText}</span></td>
@@ -2075,7 +2079,10 @@ async function loadCustomersTable(page = 1, pageSize = 10) {
         const q = customersFilter.query.toLowerCase();
         return !q || (c.name && c.name.toLowerCase().includes(q)) ||
                (c.phone && c.phone.includes(q)) ||
-               (c.email && c.email.toLowerCase().includes(q));
+               (c.email && c.email.toLowerCase().includes(q)) ||
+               (c.governorate && c.governorate.toLowerCase().includes(q)) ||
+               (c.center && c.center.toLowerCase().includes(q)) ||
+               (c.address && c.address.toLowerCase().includes(q));
     });
     const total = filtered.length;
     const start = (page - 1) * pageSize;
@@ -2089,38 +2096,34 @@ function renderCustomersTable(data, targetEl) {
     const tbody = (typeof targetEl !== 'undefined' && targetEl) ? targetEl : (typeof misarGmRenderTarget === 'function' ? misarGmRenderTarget('customersTableBody') : document.getElementById('customersTableBody'));
     if (!tbody) return;
     if (!data.length) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px;">لا يوجد عملاء</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:20px;">لا يوجد عملاء</td></tr>';
         return;
     }
-    // جلب عدد طلبات كل عميل
-    (async () => {
-        for (let c of data) {
-            const { count } = await supabaseClient.from('orders').select('id', { count: 'exact' }).eq('buyer_id', c.id);
-            c.order_count = count || 0;
-        }
-        tbody.innerHTML = data.map(c => {
-            const img = c.image_url ? `<img src="${c.image_url}" class="avatar-img" loading="lazy">` : '<i class="fas fa-user" style="font-size:1.5rem;"></i>';
-            return `<tr>
-                <td>${img}</td>
-                <td>${escapeHTML(c.name || 'غير معروف')}</td>
-                <td>${escapeHTML(c.phone || '')}</td>
-                <td>${escapeHTML(c.email || '')}</td>
-                <td>${passwordCellHtml(c.id)}</td>
-                <td>${c.order_count > 0
-                    ? `<button class="pending-badge" style="cursor:pointer;border:none;" title="عرض طلبات هذا العميل" onclick="openOrdersForUser('buyer','${c.id}', '${escapeHTML(c.name || '')}')">${c.order_count}</button>`
-                    : `<span class="pending-badge">0</span>`}</td>
-                <td>${new Date(c.created_at).toLocaleDateString('ar-EG')}</td>
-                <td>
-                    <div class="action-group">
-                        <button class="btn-sm view" onclick="viewUserDetails('${c.id}')"><i class="fas fa-eye"></i></button>
-                        <button class="btn-sm edit" onclick="editUser('${c.id}')"><i class="fas fa-edit"></i></button>
-                        <button class="btn-sm suspend" onclick="suspendClient('${c.id}')"><i class="fas fa-pause"></i></button>
-                        <button class="btn-sm delete" onclick="deleteClientConfirm('${c.id}')"><i class="fas fa-trash"></i></button>
-                    </div>
-                </td>
-            </tr>`;
-        }).join('');
-    })();
+    tbody.innerHTML = data.map(c => {
+        const img = c.image_url ? `<img src="${c.image_url}" class="avatar-img" loading="lazy">` : '<i class="fas fa-user" style="font-size:1.5rem;"></i>';
+        const orderCount = c.order_count || 0;
+        return `<tr>
+            <td>${img}</td>
+            <td>${escapeHTML(c.name || 'غير معروف')}</td>
+            <td>${escapeHTML(c.phone || '-')}</td>
+            <td>${escapeHTML(c.email || '-')}</td>
+            <td>${escapeHTML(c.governorate || '-')}</td>
+            <td><strong style="color:#1a237e;">${escapeHTML(c.center || '-')}</strong></td>
+            <td>${passwordCellHtml(c.id)}</td>
+            <td>${orderCount > 0
+                ? `<button class="pending-badge" style="cursor:pointer;border:none;" title="عرض طلبات هذا العميل" onclick="openOrdersForUser('buyer','${c.id}', '${escapeHTML(c.name || '')}')">${orderCount}</button>`
+                : `<span class="pending-badge">0</span>`}</td>
+            <td>${new Date(c.created_at).toLocaleDateString('ar-EG')}</td>
+            <td>
+                <div class="action-group">
+                    <button class="btn-sm view" onclick="viewUserDetails('${c.id}')"><i class="fas fa-eye"></i></button>
+                    <button class="btn-sm edit" onclick="editUser('${c.id}')"><i class="fas fa-edit"></i></button>
+                    <button class="btn-sm suspend" onclick="suspendClient('${c.id}')"><i class="fas fa-pause"></i></button>
+                    <button class="btn-sm delete" onclick="deleteClientConfirm('${c.id}')"><i class="fas fa-trash"></i></button>
+                </div>
+            </td>
+        </tr>`;
+    }).join('');
 }
 
 window.filterCustomers = function() {
@@ -2138,7 +2141,11 @@ async function loadSellersTable(page = 1, pageSize = 10) {
         const q = sellersFilter.query.toLowerCase();
         const matchQuery = !q || (s.name && s.name.toLowerCase().includes(q)) ||
                            (s.username && s.username.toLowerCase().includes(q)) ||
-                           (s.store_name && s.store_name.toLowerCase().includes(q));
+                           (s.store_name && s.store_name.toLowerCase().includes(q)) ||
+                           (s.phone && s.phone.includes(q)) ||
+                           (s.email && s.email.toLowerCase().includes(q)) ||
+                           (s.governorate && s.governorate.toLowerCase().includes(q)) ||
+                           (s.center && s.center.toLowerCase().includes(q));
         const matchStatus = sellersFilter.status === 'all' || s.status === sellersFilter.status;
         return matchQuery && matchStatus;
     });
@@ -2154,24 +2161,29 @@ function renderSellersTable(data, targetEl) {
     const tbody = (typeof targetEl !== 'undefined' && targetEl) ? targetEl : (typeof misarGmRenderTarget === 'function' ? misarGmRenderTarget('sellersTableBody') : document.getElementById('sellersTableBody'));
     if (!tbody) return;
     if (!data.length) {
-        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; padding:20px;">لا يوجد بائعين</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="14" style="text-align:center; padding:20px;">لا يوجد بائعين</td></tr>';
         return;
     }
     tbody.innerHTML = data.map(s => {
         const img = s.image_url ? `<img src="${s.image_url}" class="avatar-img" loading="lazy">` : '<i class="fas fa-store" style="font-size:1.5rem;"></i>';
         const statusText = s.status === 'approved' ? 'نشط' : (s.status === 'suspended' ? 'موقوف' : 'غير معروف');
         const statusClass = s.status === 'approved' ? 'active' : (s.status === 'suspended' ? 'suspended' : '');
+        const orderCount = s.order_count || 0;
         return `<tr>
             <td>${img}</td>
-            <td>${escapeHTML(s.username || s.name || 'غير معروف')}</td>
+            <td>${escapeHTML(s.username || s.store_name || '-')}</td>
             <td>${escapeHTML(s.name || 'غير معروف')}</td>
-            <td>${escapeHTML(s.phone || '')}</td>
+            <td>${escapeHTML(s.phone || '-')}</td>
+            <td>${escapeHTML(s.email || '-')}</td>
+            <td>${escapeHTML(s.governorate || '-')}</td>
+            <td><strong style="color:#1a237e;">${escapeHTML(s.center || '-')}</strong></td>
             <td>${passwordCellHtml(s.id)}</td>
             <td>${s.product_count || 0}</td>
-            <td>${(s.order_count || 0) > 0
-                    ? `<button class="pending-badge" style="cursor:pointer;border:none;" title="عرض طلبات هذا البائع" onclick="openOrdersForUser('seller','${s.id}', '${escapeHTML(s.name || '')}')">${s.order_count}</button>`
+            <td>${orderCount > 0
+                    ? `<button class="pending-badge" style="cursor:pointer;border:none;" title="عرض طلبات هذا البائع" onclick="openOrdersForUser('seller','${s.id}', '${escapeHTML(s.name || '')}')">${orderCount}</button>`
                     : `<span class="pending-badge">0</span>`}</td>
             <td>${s.avg_rating ? s.avg_rating.toFixed(1) : '0'}</td>
+            <td><span class="status-badge ${statusClass}">${statusText}</span></td>
             <td>${new Date(s.created_at).toLocaleDateString('ar-EG')}</td>
             <td>
                 <div class="action-group">
@@ -2451,22 +2463,79 @@ window.togglePasswordsToManagers = async function() {
     }
 };
 
-// ====== دوال المستخدمين (عرض/تعديل/اتصال) ======
+// ====== دوال المستخدمين (عرض كل التفاصيل / تعديل / اتصال) ======
 window.viewUserDetails = function(userId) {
     (async () => {
-        const { data } = await supabaseClient.from('user_data').select('*').eq('id', userId).single();
-        if (data) {
-            document.getElementById('detailsContent').innerHTML = `
-                <p><strong>الاسم:</strong> ${escapeHTML(data.name || '')}</p>
-                <p><strong>البريد:</strong> ${escapeHTML(data.email || '')}</p>
-                <p><strong>الهاتف:</strong> ${escapeHTML(data.phone || '')}</p>
-                <p><strong>المحافظة:</strong> ${escapeHTML(data.governorate || '')}</p>
-                <p><strong>المركز:</strong> ${escapeHTML(data.center || '')}</p>
-                <p><strong>نوع الحساب:</strong> ${data.account_type}</p>
-                <p><strong>الحالة:</strong> ${data.status}</p>
-                <p><strong>تاريخ التسجيل:</strong> ${new Date(data.created_at).toLocaleString('ar-EG')}</p>
+        showLoading(true);
+        try {
+            const { data, error } = await supabaseClient.from('user_data').select('*').eq('id', userId).single();
+            if (error || !data) throw (error || new Error('تعذر العثور على بيانات المستخدم'));
+
+            // جلب كلمة المرور
+            const pwd = window._passwordsMap[userId] || '';
+
+            // جلب عدد الطلبات
+            let orderCount = 0;
+            try {
+                const col = (data.account_type === 'seller') ? 'seller_id' : (data.account_type === 'delivery' ? 'delivery_id' : 'buyer_id');
+                const { count } = await supabaseClient.from('orders').select('id', { count: 'exact' }).eq(col, userId);
+                orderCount = count || 0;
+            } catch (e) {}
+
+            const accountTypeLabels = {
+                'founder': 'مؤسس المنصة',
+                'general_manager': 'مدير عام',
+                'admin': 'مدير',
+                'seller': 'بائع',
+                'delivery': 'مندوب توصيل',
+                'client': 'عميل'
+            };
+
+            const statusBadges = {
+                'approved': '<span class="status-badge approved">نشط / معتمد</span>',
+                'pending': '<span class="status-badge pending">قيد المراجعة</span>',
+                'suspended': '<span class="status-badge suspended">موقوف</span>',
+                'rejected': '<span class="status-badge rejected">مرفوض</span>',
+                'deleted': '<span class="status-badge deleted">محذوف</span>'
+            };
+
+            const html = `
+                <div style="display:flex; align-items:center; gap:15px; margin-bottom:15px; border-bottom:1px solid #e0e0e0; padding-bottom:15px;">
+                    <div style="width:65px; height:65px; border-radius:50%; background:#e8eaf6; display:flex; align-items:center; justify-content:center; overflow:hidden; font-size:1.8rem; color:#1a237e; flex-shrink:0;">
+                        ${data.image_url ? `<img src="${data.image_url}" style="width:100%; height:100%; object-fit:cover;">` : `<i class="fas fa-user"></i>`}
+                    </div>
+                    <div>
+                        <h4 style="margin:0 0 5px; font-size:1.2rem; color:#1a237e;">${escapeHTML(data.name || 'بدون اسم')}</h4>
+                        <div>${statusBadges[data.status] || data.status} | <span style="font-weight:600; color:#555;">${accountTypeLabels[data.account_type] || data.account_type}</span></div>
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; font-size:0.92rem; line-height:1.6;">
+                    <div><strong><i class="fas fa-phone" style="color:#1a237e;"></i> الهاتف:</strong><br>${data.phone ? `<a href="tel:${escapeHTML(data.phone)}">${escapeHTML(data.phone)}</a>` : '<span style="color:#999;">غير محدد</span>'}</div>
+                    <div><strong><i class="fas fa-envelope" style="color:#1a237e;"></i> البريد:</strong><br>${data.email ? `<a href="mailto:${escapeHTML(data.email)}">${escapeHTML(data.email)}</a>` : '<span style="color:#999;">غير محدد</span>'}</div>
+
+                    <div><strong><i class="fas fa-key" style="color:#e65100;"></i> كلمة المرور:</strong><br>${pwd ? `<code style="background:#f5f5f5; padding:2px 6px; border-radius:4px; font-family:monospace; font-weight:bold; color:#d84315;">${escapeHTML(pwd)}</code>` : '<span style="color:#999;">غير متوفرة</span>'}</div>
+                    <div><strong><i class="fas fa-shopping-bag" style="color:#1a237e;"></i> عدد الطلبات:</strong><br><span class="pending-badge">${orderCount}</span></div>
+
+                    <div><strong><i class="fas fa-map-marker-alt" style="color:#1a237e;"></i> المحافظة:</strong><br>${escapeHTML(data.governorate || 'غير محددة')}</div>
+                    <div><strong><i class="fas fa-city" style="color:#1a237e;"></i> المركز / المدينة:</strong><br><strong style="color:#1a237e; font-size:1rem;">${escapeHTML(data.center || 'غير محدد')}</strong></div>
+
+                    <div><strong><i class="fas fa-home" style="color:#1a237e;"></i> القرية / المنطقة:</strong><br>${escapeHTML(data.village || 'غير محدد')}</div>
+                    <div><strong><i class="fas fa-store" style="color:#1a237e;"></i> اسم المتجر:</strong><br>${escapeHTML(data.store_name || data.username || '-')}</div>
+
+                    <div style="grid-column:1 / -1; background:#f9f9f9; padding:8px 12px; border-radius:6px;"><strong><i class="fas fa-map" style="color:#1a237e;"></i> العنوان بالتفصيل:</strong><br>${escapeHTML(data.address || 'لا يوجد عنوان تفصيلي')}</div>
+                    ${data.address_notes ? `<div style="grid-column:1 / -1; background:#fff8e1; padding:8px 12px; border-radius:6px;"><strong><i class="fas fa-sticky-note" style="color:#f57f17;"></i> ملاحظات العنوان:</strong><br>${escapeHTML(data.address_notes)}</div>` : ''}
+
+                    <div><strong><i class="fas fa-calendar-alt" style="color:#1a237e;"></i> تاريخ التسجيل:</strong><br>${new Date(data.created_at).toLocaleDateString('ar-EG')}</div>
+                    <div><strong><i class="fas fa-sign-in-alt" style="color:#1a237e;"></i> آخر دخول:</strong><br>${data.last_login ? new Date(data.last_login).toLocaleDateString('ar-EG') : 'غير معروف'}</div>
+                </div>
             `;
+            document.getElementById('detailsContent').innerHTML = html;
             document.getElementById('detailsModal').classList.add('active');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            showLoading(false);
         }
     })();
 };
@@ -2478,8 +2547,20 @@ window.editUser = function(userId) {
             document.getElementById('editingUserId').value = data.id;
             document.getElementById('editUserName').value = data.name || '';
             document.getElementById('editUserPhone').value = data.phone || '';
+            const emailField = document.getElementById('editUserEmail');
+            if (emailField) emailField.value = data.email || '';
             document.getElementById('editUserGovernorate').value = data.governorate || '';
             document.getElementById('editUserCenter').value = data.center || '';
+            const addrField = document.getElementById('editUserAddress');
+            if (addrField) addrField.value = data.address || '';
+            const notesField = document.getElementById('editUserAddressNotes');
+            if (notesField) notesField.value = data.address_notes || '';
+            const pwdField = document.getElementById('editUserPassword');
+            if (pwdField) {
+                pwdField.value = window._passwordsMap[data.id] || '';
+            }
+            const modalTitle = document.getElementById('userEditModalTitle');
+            if (modalTitle) modalTitle.textContent = 'تعديل بيانات المستخدم: ' + (data.name || '');
             document.getElementById('userEditModal').classList.add('active');
         }
     })();
@@ -2493,25 +2574,52 @@ window.saveUserEdit = async function() {
     const userId = document.getElementById('editingUserId').value;
     const name = document.getElementById('editUserName').value.trim();
     const phone = document.getElementById('editUserPhone').value.trim();
+    const emailField = document.getElementById('editUserEmail');
+    const email = emailField ? emailField.value.trim() : '';
     const governorate = document.getElementById('editUserGovernorate').value.trim();
     const center = document.getElementById('editUserCenter').value.trim();
+    const addrField = document.getElementById('editUserAddress');
+    const address = addrField ? addrField.value.trim() : '';
+    const notesField = document.getElementById('editUserAddressNotes');
+    const address_notes = notesField ? notesField.value.trim() : '';
+    const pwdField = document.getElementById('editUserPassword');
+    const pwd = pwdField ? pwdField.value.trim() : '';
+
     if (!userId) return;
     showLoading(true);
     try {
-        await supabaseClient.from('user_data').update({
+        const updatePayload = {
             name, phone, governorate, center,
             updated_at: new Date()
-        }).eq('id', userId);
-        showToast('تم تحديث بيانات المستخدم', 'success');
+        };
+        if (email) updatePayload.email = email;
+        if (address !== undefined) updatePayload.address = address;
+        if (address_notes !== undefined) updatePayload.address_notes = address_notes;
+
+        await supabaseClient.from('user_data').update(updatePayload).eq('id', userId);
+
+        // إذا تم إدخال كلمة مرور جديدة، نحفظها تلقائياً أيضاً
+        if (pwd && pwd.length >= 6) {
+            try {
+                await supabaseClient.from('account_credentials').upsert({
+                    user_id: userId,
+                    plain_password: pwd,
+                    updated_at: new Date().toISOString()
+                }, { onConflict: 'user_id' });
+                window._passwordsMap[userId] = pwd;
+            } catch (pErr) {
+                console.warn('تعذر حفظ كلمة المرور في account_credentials:', pErr);
+            }
+        }
+
+        showToast('تم تحديث بيانات المستخدم بنجاح', 'success');
         closeUserEditModal();
         // تحديث الجدول النشط
-        const activeTab = document.querySelector('.founder-tab.active');
-        if (activeTab) {
-            const tabId = activeTab.dataset.tab;
-            if (tabId === 'deliveries') loadDeliveriesTable();
-            else if (tabId === 'customers') loadCustomersTable();
-            else if (tabId === 'sellers') loadSellersTable();
-        }
+        const activeTab = document.querySelector('.founder-tab.active, .gm-tab.active');
+        const tabId = activeTab?.dataset?.tab || '';
+        if (tabId === 'deliveries' || tabId === 'delivery') loadDeliveriesTable();
+        else if (tabId === 'customers' || tabId === 'users') loadCustomersTable();
+        else if (tabId === 'sellers') loadSellersTable();
     } catch (err) {
         showToast(err.message, 'error');
     } finally {

@@ -44,7 +44,7 @@ function renderBannersTable(banners) {
         tr.innerHTML = `
             <td><img src="${escapeHTML(b.image_url||'')}" alt="${escapeHTML(b.title||'')}"></td>
             <td>${escapeHTML(b.title||'')}</td>
-            <td style="direction:ltr;">${escapeHTML(b.link||'')}</td>
+            <td style="direction:ltr;">${escapeHTML(b.link||'')}${b.target_type && b.target_type !== 'link' ? `<div style="color:#1a237e;font-weight:bold;">${b.target_type === 'product' ? '📦 منتج' : '📄 شاشة'}: ${escapeHTML(b.target_value||'')}</div>` : ''}</td>
             <td class="sort-order-cell">${escapeHTML(String(b.sort_order||0))}</td>
             <td>${b.active ? 'نعم' : 'لا'}</td>
             <td class="banner-actions">
@@ -169,7 +169,9 @@ async function saveBannerAdmin() {
         }
 
         const payload = {
-            title, description, link, sort_order, active
+            title, description, link, sort_order, active,
+            target_type: document.getElementById('bannerTargetType')?.value || 'link',
+            target_value: (document.getElementById('bannerTargetValue')?.value || '').trim()
         };
         if (image_url) payload.image_url = image_url;
 
@@ -203,6 +205,8 @@ function clearBannerForm() {
     document.getElementById('bannerTitle').value = '';
     document.getElementById('bannerDescription').value = '';
     document.getElementById('bannerLink').value = '';
+    const tt = document.getElementById('bannerTargetType'); if (tt) tt.value = 'link';
+    const tv = document.getElementById('bannerTargetValue'); if (tv) tv.value = '';
     document.getElementById('bannerSortOrder').value = '0';
     document.getElementById('bannerActive').checked = true;
     const input = document.getElementById('bannerImageInput');
@@ -232,6 +236,8 @@ async function editBanner(id) {
         document.getElementById('bannerDescription').value = data.description || '';
         document.getElementById('bannerLink').value = data.link || '';
         document.getElementById('bannerSortOrder').value = data.sort_order || 0;
+        const tt = document.getElementById('bannerTargetType'); if (tt) tt.value = data.target_type || 'link';
+        const tv = document.getElementById('bannerTargetValue'); if (tv) tv.value = data.target_value || '';
         document.getElementById('bannerActive').checked = !!data.active;
         showToast('تم تحميل بيانات الإعلان للتحرير', 'info');
         window.scrollTo({ top: 0, behavior: 'smooth' });

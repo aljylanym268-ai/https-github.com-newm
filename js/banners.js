@@ -47,18 +47,12 @@ function renderHeroSlides(banners) {
         // View button opens vertical detail modal; keep image click opening the link if needed
         slide.querySelector('.btn-view').addEventListener('click', (ev) => {
             ev.stopPropagation();
-            openBannerDetail(b);
+            navigateBannerTarget(b);
         });
 
         // keep image click for direct navigation if user prefers
         slide.addEventListener('click', (ev) => {
-            // default click navigates to link
-            if (b.link) {
-                const link = b.link;
-                const isExternal = /^(https?:)?\/\//i.test(link);
-                if (isExternal) window.open(link, '_blank');
-                else window.location.href = link;
-            }
+            navigateBannerTarget(b);
         });
         slidesContainer.appendChild(slide);
 
@@ -106,6 +100,54 @@ function startHeroAutoPlay() {
 function stopHeroAutoPlay() { if (heroTimer) { clearInterval(heroTimer); heroTimer = null; } }
 function resetHeroTimer() { stopHeroAutoPlay(); startHeroAutoPlay(); }
 
+// ===== الوجهة الداخلية للإعلان (بدون رابط خارجي) =====
+// target_type: 'link' (خارجي)، 'product' (منتج داخل التطبيق)، 'screen' (شاشة داخلية)
+// target_value: معرف المنتج أو معرف الشاشة (مثل marketScreen)
+async function navigateBannerTarget(banner) {
+    const type = banner.target_type || 'link';
+    try {
+        if (type === 'product' && banner.target_value) {
+            showLoading(true);
+            let product = (appState.products || []).find(p => String(p.id) === String(banner.target_value));
+            if (!product) {
+                const { data, error } = await supabaseClient.from('products').select('*').eq('id', banner.target_value).maybeSingle();
+                if (error) throw error;
+                product = data;
+            }
+            showLoading(false);
+            if (product) {
+                closeBannerDetail();
+                openProductDetail(product);
+            } else {
+                showToast('المنتج المرتبط بالإعلان غير متوفر حالياً', 'warning');
+            }
+            return;
+        }
+        if (type === 'screen' && banner.target_value) {
+            closeBannerDetail();
+            showScreen(banner.target_value);
+            // شاشات الأقسام تحتاج تحميل منتجاتها
+            if (typeof loadCategoryProducts === 'function' && banner.target_value.endsWith('Screen') &&
+                ['electronicsScreen','fashionScreen','homeGoodsScreen','foodScreen','beautyScreen','sportsScreen'].includes(banner.target_value)) {
+                const key = banner.target_value.replace('Screen','');
+                const titles = { electronics:'إلكترونيات', fashion:'أزياء', homegoods:'مستلزمات منزلية', food:'مأكولات', beauty:'العناية والجمال', sports:'رياضة' };
+                loadCategoryProducts(key, banner.target_value.replace('Screen','Products') , titles[key] || getCategoryNameByKey(key));
+            }
+            return;
+        }
+        // الافتراضي: الرابط الخارجي
+        if (banner.link) {
+            const isExternal = /^(https?:)?\/\//i.test(banner.link);
+            if (isExternal) window.open(banner.link, '_blank');
+            else window.location.href = banner.link;
+        }
+    } catch (err) {
+        showLoading(false);
+        console.error('navigateBannerTarget error:', err);
+        showToast('تعذر فتح وجهة الإعلان', 'error');
+    }
+}
+
 // Banner detail modal handlers
 function openBannerDetail(banner) {
     const modal = document.getElementById('bannerDetailModal');
@@ -120,11 +162,7 @@ function openBannerDetail(banner) {
     desc.textContent = banner.description || '';
     visit.onclick = (ev) => {
         ev.stopPropagation();
-        if (banner.link) {
-            const isExternal = /^(https?:)?\/\//i.test(banner.link);
-            if (isExternal) window.open(banner.link, '_blank');
-            else window.location.href = banner.link;
-        }
+        navigateBannerTarget(banner);
     };
 
     modal.classList.add('active');

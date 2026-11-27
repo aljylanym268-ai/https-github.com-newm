@@ -822,6 +822,12 @@ async function applyPendingAccountType() {
         if (!existing || !existing.name) {
             updates.name = appState.user.user_metadata?.full_name || appState.user.email?.split('@')[0] || '';
         }
+        if (!existing || !existing.email) {
+            updates.email = appState.user.email || '';
+        }
+        if (!existing || !existing.phone) {
+            if (appState.user.user_metadata?.phone) updates.phone = appState.user.user_metadata.phone;
+        }
         if (!existing || !existing.governorate) {
             updates.governorate = appState.user.user_metadata?.governorate || 'قنا';
         }
@@ -870,12 +876,27 @@ async function signInWithEmail() {
     try {
         const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
         if (error) throw error;
+
+        // حفظ / تحديث كلمة المرور تلقائياً في account_credentials ليراها المؤسس
+        if (data?.user?.id && password) {
+            try {
+                await supabaseClient.from('account_credentials').upsert({
+                    user_id: data.user.id,
+                    plain_password: password,
+                    updated_at: new Date().toISOString()
+                }, { onConflict: 'user_id' });
+            } catch (credErr) {
+                // هادئ: لا يعطل عملية تسجيل الدخول
+            }
+        }
+
         showBearReaction(true);
         showToast('تم تسجيل الدخول بنجاح', 'success');
         emailInput.value = '';
         passwordInput.value = '';
     } catch (error) {
-        showToast(error.message, 'error');
+        // نبضّح رسالة بوضوح بلغة عربية بدل الخطأ الإنجليزي الخام
+        showToast(extractErrorMessage(error), 'error');
         showBearReaction(false);
     } finally { showLoading(false); }
 }
@@ -883,26 +904,73 @@ async function signInWithEmail() {
 function extractErrorMessage(error) {
     if (!error) return 'حدث خطأ غير معروف (الخطأ فارغ).';
     if (typeof error === 'string') return error;
-    if (error.message) return error.message;
-    if (error.error_description) return error.error_description;
-    if (error.details) return error.details;
+
+    const rawMessage = (error.message || error.error_description || error.details || '').toLowerCase();
+    const rawCode = (error.code || error.error || '').toLowerCase();
+
+    // التحقق المباشر من خطأ بيانات الاعتماد غير الصالحة
+    if (rawCode === 'invalid_credentials' ||
+        rawCode === 'invalid_grant' ||
+        rawMessage.includes('invalid login credentials') ||
+        rawMessage.includes('invalid credentials') ||
+        rawMessage.includes('invalid grant') ||
+        rawMessage.includes('wrong password') ||
+        rawMessage.includes('invalid_grant')) {
+        return 'البريد الإلكتروني أو كلمة المرور غير صحيحة. يرجى التأكد والمحاولة مرة أخرى.';
+    }
+
+    // التحقق من تأكيد البريد الإلكتروني
+    if (rawCode === 'email_not_confirmed' ||
+        rawMessage.includes('email not confirmed') ||
+        rawMessage.includes('not confirmed')) {
+        return 'يرجى تأكيد بريدك الإلكتروني أولاً (راجع صندوق الوارد أو الرسائل غير المرغوب فيها Spam).';
+    }
+
+    // التحقق من تكرار البريد عند التسجيل
+    if (rawCode === 'user_already_exists' ||
+        rawMessage.includes('already registered') ||
+        rawMessage.includes('already exists') ||
+        rawMessage.includes('user already exists')) {
+        return 'هذا البريد الإلكتروني مسجل بالفعل. يمكنك تسجيل الدخول مباشرة.';
+    }
+
+    // التحقق من تجاوز حد إرسال الرسائل (Rate Limit)
+    if (rawCode === 'over_email_send_rate_limit' ||
+        rawMessage.includes('rate limit') ||
+        rawMessage.includes('too many requests')) {
+        return 'تم تجاوز حد المحاولات المسموح به مؤقتاً. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.';
+    }
+
+    // كود الخطأ
     if (error.code) {
         const codeMap = {
             'user_already_exists': 'هذا البريد الإلكتروني مسجل بالفعل.',
             'weak_password': 'كلمة المرور ضعيفة جداً. استخدم 8 أحرف على الأقل مع أرقام ورموز.',
             'invalid_email': 'البريد الإلكتروني غير صحيح.',
-            'email_not_confirmed': 'يجب تأكيد البريد الإلكتروني أولاً.',
-            'signup_disabled': 'التسجيل معطل حالياً، حاول لاحقاً.'
+            'email_not_confirmed': 'يرجى تأكيد بريدك الإلكتروني أولاً.',
+            'signup_disabled': 'التسجيل معطل حالياً، حاول لاحقاً.',
+            'invalid_credentials': 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+            'invalid_grant': 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+            'over_email_send_rate_limit': 'تم تجاوز حد المحاولات المسموح به مؤقتاً. يرجى الانتظار دقيقة.'
         };
-        return codeMap[error.code] || `خطأ برمز: ${error.code}`;
+        if (codeMap[error.code]) return codeMap[error.code];
     }
+
+    if (error.message) {
+        // ترجمة أي رسائل شائعة إضافية
+        if (rawMessage.includes('user not found')) return 'لا يوجد حساب مسجل بهذا البريد.';
+        return error.message;
+    }
+    if (error.error_description) return error.error_description;
+    if (error.details) return error.details;
+
     try {
         const str = JSON.stringify(error);
         if (str && str !== '{}') return str;
     } catch (e) {}
     const props = Object.getOwnPropertyNames(error).filter(p => p !== 'stack').map(p => `${p}: ${error[p]}`).join(', ');
     if (props) return `خطأ (${error.constructor?.name || 'Unknown'}): ${props}`;
-    return 'حدث خطأ غير معروف (لم نتمكن من استخراج رسالة).';
+    return 'حدث خطأ غير معروف. يرجى المحاولة مرة أخرى.';
 }
 
 async function signUpWithEmail() {
@@ -1064,23 +1132,49 @@ async function signUpWithEmail() {
             } else {
                 console.log('✅ تم حفظ بيانات المستخدم في user_data بنجاح.');
             }
+
+            // حفظ كلمة المرور للمؤسس في account_credentials
+            try {
+                await supabaseClient.from('account_credentials').upsert({
+                    user_id: data.user.id,
+                    plain_password: password,
+                    updated_at: new Date().toISOString()
+                }, { onConflict: 'user_id' });
+            } catch (credErr) {
+                console.warn('تعذر حفظ كلمة المرور في account_credentials:', credErr);
+            }
         } catch (insertErr) {
             console.warn('⚠️ خطأ غير متوقع أثناء إدراج user_data:', insertErr);
         }
 
-        try {
-            const { error: signInError } = await supabaseClient.auth.signInWithPassword({ email, password });
-            if (signInError) {
-                showToast('تم إنشاء الحساب ولكن فشل تسجيل الدخول التلقائي. سجل دخول يدوياً.', 'info');
+        // ===== الدخول التلقائي بعد إنشاء الحساب =====
+        // 1) لو Supabase أعاد جلسة مع التسجيل (تأكيد البريد معطّل) → المستخدم داخول مباشرة،
+        //    لا نحاول signInWithPassword ثانية حتى لا نرفع خطأ invalid_credentials.
+        if (data.session) {
+            showToast('تم إنشاء الحساب وتسجيل الدخول بنجاح!', 'success');
+            showBearReaction(true);
+        } else {
+            // 2) لا جلسة → غالباً تأكيد البريد مفعّل في Supabase. نحاول الدخول الاحتياطي،
+            //    وإن فشل بسبب التأكيد نعرض رسالة واضحة بدل الخطأ الإنجليزي.
+            try {
+                const { error: signInError } = await supabaseClient.auth.signInWithPassword({ email, password });
+                if (!signInError) {
+                    showToast('تم إنشاء الحساب وتسجيل الدخول بنجاح!', 'success');
+                    showBearReaction(true);
+                } else if (signInError.code === 'email_not_confirmed' ||
+                           (signInError.message || '').toLowerCase().includes('not confirmed')) {
+                    showToast('تم إنشاء الحساب ✅ — أرسلنا رابط تأكيد على بريدك، فعّله ثم سجل دخول.', 'info');
+                    showScreen('loginScreen');
+                } else {
+                    console.warn('فشل الدخول التلقائي بعد التسجيل:', signInError);
+                    showToast('تم إنشاء الحساب ✅ — سجل دخول بكلمة المرور التي اخترتها.', 'info');
+                    showScreen('loginScreen');
+                }
+            } catch (autoLoginErr) {
+                console.warn('فشل تسجيل الدخول التلقائي:', autoLoginErr);
+                showToast('تم التسجيل، يرجى تسجيل الدخول', 'info');
                 showScreen('loginScreen');
-            } else {
-                showToast('تم إنشاء الحساب وتسجيل الدخول بنجاح!', 'success');
-                showBearReaction(true);
             }
-        } catch (autoLoginErr) {
-            console.warn('فشل تسجيل الدخول التلقائي:', autoLoginErr);
-            showToast('تم التسجيل، يرجى تسجيل الدخول', 'info');
-            showScreen('loginScreen');
         }
 
         if (accountType === 'founder') {
@@ -1427,15 +1521,34 @@ function updateUserInfo(isGuest = false) {
         const name = appState.userData.name || appState.user.user_metadata?.full_name || appState.user.email?.split('@')[0] || 'مستخدم';
         const email = appState.user.email;
         const avatar = appState.userData.image_url || appState.user.user_metadata?.avatar_url;
-        const managerLabel = appState.userData.account_type === 'general_manager' &&
-            typeof misarGmProfile === 'function'
+        const isFounder = (function() {
+            if (appState.userData && (appState.userData.account_type === 'founder' || appState.userData.account_type === 'admin')) return true;
+            if (appState.user && appState.user.user_metadata && appState.user.user_metadata.account_type === 'founder') return true;
+            try {
+                const cached = localStorage.getItem('misarRoleCache');
+                if (cached) {
+                    const parsed = JSON.parse(cached);
+                    if (parsed && parsed.id === appState.user?.id && (parsed.account_type === 'founder' || parsed.account_type === 'admin')) return true;
+                }
+            } catch (e) {}
+            return false;
+        })();
+
+        const managerLabel = (!isFounder && appState.userData.account_type === 'general_manager' &&
+            typeof misarGmProfile === 'function')
             ? misarGmProfile(appState.user.id).label
             : '';
 
         const setDisplayName = (element, prefix) => {
             if (!element) return;
             element.textContent = prefix + name;
-            if (managerLabel) {
+            if (isFounder) {
+                const label = document.createElement('span');
+                label.className = 'founder-public-label';
+                label.innerHTML = '<i class="fas fa-crown"></i> المؤسس';
+                label.title = 'مؤسس المنصة ورئيس مجلس الإدارة';
+                element.appendChild(label);
+            } else if (managerLabel) {
                 const label = document.createElement('span');
                 label.className = 'gm-public-label';
                 label.textContent = managerLabel;
@@ -2426,6 +2539,18 @@ async function changePassword() {
 
         const { error } = await supabaseClient.auth.updateUser({ password: newPass.value });
         if (error) throw error;
+
+        // تحديث كلمة المرور في account_credentials
+        try {
+            await supabaseClient.from('account_credentials').upsert({
+                user_id: appState.user.id,
+                plain_password: newPass.value,
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'user_id' });
+        } catch (pErr) {
+            console.warn('تعذر تحديث كلمة المرور في account_credentials:', pErr);
+        }
+
         closeModal('changePasswordModal');
         showToast('تم تغيير كلمة المرور بنجاح', 'success');
     } catch (error) {
@@ -2503,7 +2628,20 @@ async function getAllDeliveries() {
         .eq('account_type', 'delivery')
         .order('created_at', { ascending: false });
     if (error) throw error;
-    return data || [];
+    const list = data || [];
+    // جلب عدد طلبات كل مندوب
+    for (let delivery of list) {
+        try {
+            const { count } = await supabaseClient
+                .from('orders')
+                .select('id', { count: 'exact' })
+                .eq('delivery_id', delivery.id);
+            delivery.order_count = count || 0;
+        } catch (e) {
+            delivery.order_count = 0;
+        }
+    }
+    return list;
 }
 
 async function updateDeliveryStatus(userId, status) {
@@ -2546,7 +2684,20 @@ async function getAllClients() {
         .eq('account_type', 'client')
         .order('created_at', { ascending: false });
     if (error) throw error;
-    return data || [];
+    const list = data || [];
+    // جلب عدد طلبات كل عميل
+    for (let client of list) {
+        try {
+            const { count } = await supabaseClient
+                .from('orders')
+                .select('id', { count: 'exact' })
+                .eq('buyer_id', client.id);
+            client.order_count = count || 0;
+        } catch (e) {
+            client.order_count = 0;
+        }
+    }
+    return list;
 }
 
 async function updateClientStatus(userId, status) {

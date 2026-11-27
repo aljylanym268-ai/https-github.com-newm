@@ -91,6 +91,24 @@ async function submitMisarTechRequest() {
     if (mtSubmitting) return;               // منع الإرسال المتكرر بالضغط السريع
     const v = validateMisarTechForm();
     if (!v.ok) { mtShowMsg('error', v.msg); return; }
+
+    // ===== إجبار تسجيل الدخول قبل إرسال الطلب =====
+    // الزائر غير المسجل: نحفظ بياناته مؤقتًا ونوجهه لإنشاء حساب مباشرة،
+    // وبعد إنشاء الحساب يكمل الإرسال تلقائيًا دون إعادة تعبئة النموذج.
+    if (!appState.user) {
+        try {
+            sessionStorage.setItem('pendingMisarTechRequest', JSON.stringify(v.data));
+        } catch (e) {}
+        mtShowMsg('error', '');
+        mtShowMsg('success', 'طلبك محفوظ مؤقتًا ✅ — يرجى إنشاء حساب لتأكيد إرسال الطلب. سيتم نقلك لشاشة التسجيل الآن...');
+        showToast('يجب إنشاء حساب أولًا لإرسال طلب MISAR TECH', 'warning');
+        setTimeout(() => {
+            closeMisarTechForm();
+            showScreen('registerScreen');
+        }, 2200);
+        return;
+    }
+
     mtSubmitting = true;
     const btn = document.getElementById('mtSubmitBtn');
     const oldHtml = btn.innerHTML;
@@ -295,6 +313,32 @@ async function saveMisarTechAdmin(id, ctx) {
     }
 }
 
+// إرسال الطلب المحفوظ مؤقتًا (بعد إنشاء الحساب / تسجيل الدخول) تلقائيًا
+async function submitPendingMisarTechRequest() {
+    let pending = null;
+    try { pending = JSON.parse(sessionStorage.getItem('pendingMisarTechRequest') || 'null'); } catch (e) {}
+    if (!pending || !appState.user) return;
+    try {
+        const payload = {
+            client_id: appState.user.id,
+            client_name: pending.name,
+            client_contact: pending.contact,
+            project_type: pending.type,
+            project_title: pending.title,
+            project_brief: pending.brief,
+            budget: pending.budget,
+            deadline: pending.deadline,
+            notes: pending.notes,
+            status: 'new'
+        };
+        const { error } = await supabaseClient.from('misar_tech_requests').insert(payload);
+        sessionStorage.removeItem('pendingMisarTechRequest');
+        if (!error) showToast('تم إرسال طلب MISAR TECH المحفوظ بنجاح! سيتم التواصل معك قريبًا.', 'success');
+    } catch (err) {
+        console.warn('تعذر إرسال طلب MISAR TECH المحفوظ:', err);
+    }
+}
+
 // ---------- تصدير للنطاق العام ----------
 window.renderMisarTechServices = renderMisarTechServices;
 window.openMisarTechForm = openMisarTechForm;
@@ -307,3 +351,4 @@ window.openMisarTechDetails = openMisarTechDetails;
 window.closeMisarTechDetails = closeMisarTechDetails;
 window.saveMisarTechAdmin = saveMisarTechAdmin;
 window.goBackFromMisarTech = goBackFromMisarTech;
+window.submitPendingMisarTechRequest = submitPendingMisarTechRequest;

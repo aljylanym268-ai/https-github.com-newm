@@ -656,6 +656,72 @@ body {
     vertical-align: middle;
     text-shadow: none;
 }
+
+/* شارة المؤسس المميزة - الشاشة الأولى عند مرحباً والملف الشخصي */
+.founder-public-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-inline-start: 8px;
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #d4af37 0%, #ffd700 45%, #ffb300 70%, #d4af37 100%);
+    background-size: 200% auto;
+    color: #1a1600;
+    font-size: 0.65em;
+    font-weight: 900;
+    line-height: 1.5;
+    vertical-align: middle;
+    text-shadow: none;
+    box-shadow: 0 3px 10px rgba(212, 175, 55, 0.45), inset 0 1px 2px rgba(255, 255, 255, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    letter-spacing: 0.3px;
+    cursor: default;
+    animation: founderGoldGlow 4s linear infinite;
+}
+
+.founder-public-label i {
+    color: #5c3a00;
+    font-size: 0.95em;
+    filter: drop-shadow(0 1px 1px rgba(255,255,255,0.7));
+}
+
+@keyframes founderGoldGlow {
+    0% { background-position: 0% 50%; box-shadow: 0 3px 10px rgba(212, 175, 55, 0.45); }
+    50% { background-position: 100% 50%; box-shadow: 0 4px 16px rgba(255, 215, 0, 0.7); }
+    100% { background-position: 0% 50%; box-shadow: 0 3px 10px rgba(212, 175, 55, 0.45); }
+}
+
+/* شارة المؤسس الملكية في صفحة المؤسس */
+.founder-royal-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-inline-start: 10px;
+    padding: 5px 16px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #d4af37 0%, #ffd700 50%, #b8860b 100%);
+    background-size: 200% auto;
+    color: #1a1600;
+    font-size: 0.88rem;
+    font-weight: 900;
+    vertical-align: middle;
+    box-shadow: 0 4px 15px rgba(212, 175, 55, 0.45), inset 0 1px 2px rgba(255, 255, 255, 0.8);
+    border: 1.5px solid rgba(255, 255, 255, 0.7);
+    letter-spacing: 0.5px;
+    animation: founderGoldGlow 4s linear infinite;
+}
+
+.founder-royal-badge i {
+    color: #5c3a00;
+    font-size: 0.95rem;
+    animation: crownFloat 2s ease-in-out infinite;
+}
+
+@keyframes crownFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+}
 .welcome-text p { opacity: 0.9; font-size: 0.9rem; }
 .user-avatar {
     width: 55px; height: 55px;

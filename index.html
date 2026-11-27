@@ -866,7 +866,7 @@
                 <div id="deliveriesTableWrapper">
                     <table class="founder-table" id="deliveriesTable">
                         <thead>
-                            <tr><th>الصورة</th><th>الاسم</th><th>الهاتف</th><th>البريد</th><th>المحافظة</th><th>المركز</th><th>كلمة المرور</th><th>تاريخ التسجيل</th><th>آخر دخول</th><th>الحالة</th><th>الإجراءات</th></tr>
+                            <tr><th>الصورة</th><th>الاسم</th><th>الهاتف</th><th>البريد</th><th>المحافظة</th><th>المركز</th><th>كلمة المرور</th><th>عدد الطلبات</th><th>تاريخ التسجيل</th><th>آخر دخول</th><th>الحالة</th><th>الإجراءات</th></tr>
                         </thead>
                         <tbody id="deliveriesTableBody"></tbody>
                     </table>
@@ -877,12 +877,12 @@
             <!-- تبويب العملاء -->
             <div id="tab-customers" class="founder-tab-panel">
                 <div class="founder-toolbar">
-                    <div class="search-box"><i class="fas fa-search"></i><input type="text" id="customerSearchInput" placeholder="ابحث بالاسم، الهاتف، البريد..." oninput="filterCustomers()"></div>
+                    <div class="search-box"><i class="fas fa-search"></i><input type="text" id="customerSearchInput" placeholder="ابحث بالاسم، الهاتف، البريد، المركز، المحافظة..." oninput="filterCustomers()"></div>
                 </div>
                 <div id="customersTableWrapper">
                     <table class="founder-table" id="customersTable">
                         <thead>
-                            <tr><th>الصورة</th><th>الاسم</th><th>الهاتف</th><th>البريد</th><th>كلمة المرور</th><th>عدد الطلبات</th><th>تاريخ التسجيل</th><th>الإجراءات</th></tr>
+                            <tr><th>الصورة</th><th>الاسم</th><th>الهاتف</th><th>البريد</th><th>المحافظة</th><th>المركز</th><th>كلمة المرور</th><th>عدد الطلبات</th><th>تاريخ التسجيل</th><th>الإجراءات</th></tr>
                         </thead>
                         <tbody id="customersTableBody"></tbody>
                     </table>
@@ -893,7 +893,7 @@
             <!-- تبويب البائعين -->
             <div id="tab-sellers" class="founder-tab-panel">
                 <div class="founder-toolbar">
-                    <div class="search-box"><i class="fas fa-search"></i><input type="text" id="sellerSearchInput" placeholder="ابحث باسم المتجر أو البائع..." oninput="filterSellers()"></div>
+                    <div class="search-box"><i class="fas fa-search"></i><input type="text" id="sellerSearchInput" placeholder="ابحث باسم المتجر، البائع، المركز، المحافظة..." oninput="filterSellers()"></div>
                     <button class="filter-btn" onclick="filterSellersByStatus('all')">الكل</button>
                     <button class="filter-btn" onclick="filterSellersByStatus('approved')">نشط</button>
                     <button class="filter-btn" onclick="filterSellersByStatus('suspended')">موقوف</button>
@@ -901,7 +901,7 @@
                 <div id="sellersTableWrapper">
                     <table class="founder-table" id="sellersTable">
                         <thead>
-                            <tr><th>صورة المتجر</th><th>اسم البائع</th><th>الهاتف</th><th>كلمة المرور</th><th>عدد المنتجات</th><th>عدد الطلبات</th><th>التقييم</th><th>تاريخ التسجيل</th><th>الإجراءات</th></tr>
+                            <tr><th>صورة المتجر</th><th>اسم المتجر</th><th>اسم البائع</th><th>الهاتف</th><th>البريد</th><th>المحافظة</th><th>المركز</th><th>كلمة المرور</th><th>عدد المنتجات</th><th>عدد الطلبات</th><th>التقييم</th><th>الحالة</th><th>تاريخ التسجيل</th><th>الإجراءات</th></tr>
                         </thead>
                         <tbody id="sellersTableBody"></tbody>
                     </table>
@@ -1069,7 +1069,10 @@
                     <div class="input-group"><div class="banner-preview" id="bannerPreview"><img id="bannerImagePreviewImg" src="" alt="معاينة الإعلان" style="display:none; width:100%; height:100%; object-fit:cover; border-radius:8px;"></div></div>
                     <div class="input-group"><label class="input-label">العنوان</label><input type="text" id="bannerTitle" class="input-field" placeholder="عنوان الإعلان"></div>
                     <div class="input-group"><label class="input-label">الوصف</label><textarea id="bannerDescription" class="input-field" rows="3" placeholder="وصف قصير للاعلان (اختياري)"></textarea></div>
-                    <div class="input-group"><label class="input-label">الرابط (URL)</label><input type="text" id="bannerLink" class="input-field" placeholder="https://example.com/product/123"></div>
+                    <div class="input-group"><label class="input-label">الرابط (URL) — اختياري لو الوجهة رابط خارجي</label><input type="text" id="bannerLink" class="input-field" placeholder="https://example.com/product/123"></div>
+                    <div class="input-group"><label class="input-label">وجهة الإعلان داخل التطبيق</label><select id="bannerTargetType" class="input-field" onchange="document.getElementById('bannerTargetValueWrap').style.display = this.value==='link' ? 'none':'block'; document.getElementById('bannerLinkWrap').style.display = this.value==='link' ? 'block':'none';"><option value="link">🔗 رابط خارجي</option><option value="product">📦 منتج داخل التطبيق</option><option value="screen">📄 شاشة داخلية</option></select></div>
+                    <div class="input-group" id="bannerLinkWrap"><label class="input-label">الرابط الخارجي</label><input type="text" id="bannerLink" class="input-field" placeholder="https://..."></div>
+                    <div class="input-group" id="bannerTargetValueWrap" style="display:none;"><label class="input-label">قيمة الوجهة الداخلية</label><input type="text" id="bannerTargetValue" class="input-field" placeholder="معرف المنتج أو معرف الشاشة مثل marketScreen"></div>
                     <div class="input-group"><label class="input-label">ترتيب العرض (رقم، أصغر أول)</label><input type="number" id="bannerSortOrder" class="input-field" value="0"></div>
                     <div class="input-group"><label class="input-label">نشط</label><label class="switch"><input type="checkbox" id="bannerActive" checked><span class="slider"></span></label></div>
                     <div style="display:flex; gap:10px; margin-top:12px;"><button class="login-btn" id="saveBannerBtn"><i class="fas fa-save"></i> حفظ الإعلان</button><button class="google-btn" id="clearBannerFormBtn">مسح النموذج</button></div>
@@ -1424,11 +1427,13 @@
             <!-- المستخدمون -->
             <div id="gm-tab-users" class="gm-tab-panel founder-tab-panel">
                 <div class="founder-toolbar">
-                    <div class="search-box"><i class="fas fa-search"></i><input type="text" id="gm-customerSearchInput" placeholder="ابحث بالاسم، الهاتف، البريد..." oninput="misarGmFilterCustomers()"></div>
+                    <div class="search-box"><i class="fas fa-search"></i><input type="text" id="gm-customerSearchInput" placeholder="ابحث بالاسم، الهاتف، البريد، المركز، المحافظة..." oninput="misarGmFilterCustomers()"></div>
                 </div>
                 <div id="gm-customersTableWrapper">
                     <table class="founder-table" id="gm-customersTable">
-                        <thead><tr><th>الاسم</th><th>البريد</th><th>الهاتف</th><th>الحالة</th><th>الإجراءات</th></tr></thead>
+                        <thead>
+                            <tr><th>الصورة</th><th>الاسم</th><th>الهاتف</th><th>البريد</th><th>المحافظة</th><th>المركز</th><th>كلمة المرور</th><th>عدد الطلبات</th><th>تاريخ التسجيل</th><th>الإجراءات</th></tr>
+                        </thead>
                         <tbody id="gm-customersTableBody"></tbody>
                     </table>
                 </div>
@@ -1438,11 +1443,13 @@
             <!-- البائعون -->
             <div id="gm-tab-sellers" class="gm-tab-panel founder-tab-panel">
                 <div class="founder-toolbar">
-                    <div class="search-box"><i class="fas fa-search"></i><input type="text" id="gm-sellerSearchInput" placeholder="ابحث باسم المتجر أو البائع..." oninput="misarGmFilterSellers()"></div>
+                    <div class="search-box"><i class="fas fa-search"></i><input type="text" id="gm-sellerSearchInput" placeholder="ابحث باسم المتجر، البائع، المركز، المحافظة..." oninput="misarGmFilterSellers()"></div>
                 </div>
                 <div id="gm-sellersTableWrapper">
                     <table class="founder-table" id="gm-sellersTable">
-                        <thead><tr><th>البائع</th><th>البريد</th><th>المنتجات</th><th>الحالة</th><th>الإجراءات</th></tr></thead>
+                        <thead>
+                            <tr><th>صورة المتجر</th><th>اسم المتجر</th><th>اسم البائع</th><th>الهاتف</th><th>البريد</th><th>المحافظة</th><th>المركز</th><th>كلمة المرور</th><th>عدد المنتجات</th><th>عدد الطلبات</th><th>التقييم</th><th>الحالة</th><th>تاريخ التسجيل</th><th>الإجراءات</th></tr>
+                        </thead>
                         <tbody id="gm-sellersTableBody"></tbody>
                     </table>
                 </div>
@@ -1456,7 +1463,9 @@
                 </div>
                 <div id="gm-deliveriesTableWrapper">
                     <table class="founder-table" id="gm-deliveriesTable">
-                        <thead><tr><th>المندوب</th><th>الهاتف</th><th>المركز</th><th>الحالة</th><th>الإجراءات</th></tr></thead>
+                        <thead>
+                            <tr><th>الصورة</th><th>الاسم</th><th>الهاتف</th><th>البريد</th><th>المحافظة</th><th>المركز</th><th>كلمة المرور</th><th>عدد الطلبات</th><th>تاريخ التسجيل</th><th>آخر دخول</th><th>الحالة</th><th>الإجراءات</th></tr>
+                        </thead>
                         <tbody id="gm-deliveriesTableBody"></tbody>
                     </table>
                 </div>
@@ -1831,15 +1840,20 @@
     </div>
 
     <div id="userEditModal" class="modal" onclick="if(event.target===this) closeUserEditModal()">
-        <div class="modal-content">
-            <h3 style="color:#1a237e; margin-bottom:15px;">تعديل بيانات المستخدم</h3>
+        <div class="modal-content" style="max-width:520px;">
+            <h3 style="color:#1a237e; margin-bottom:15px;" id="userEditModalTitle">تعديل بيانات المستخدم</h3>
             <input type="hidden" id="editingUserId">
             <div class="input-group"><label class="input-label">الاسم</label><input type="text" id="editUserName" class="input-field"></div>
             <div class="input-group"><label class="input-label">الهاتف</label><input type="text" id="editUserPhone" class="input-field"></div>
-            <div class="input-group"><label class="input-label">المحافظة</label><input type="text" id="editUserGovernorate" class="input-field"></div>
-            <div class="input-group"><label class="input-label">المركز</label><input type="text" id="editUserCenter" class="input-field"></div>
+            <div class="input-group"><label class="input-label">البريد الإلكتروني</label><input type="email" id="editUserEmail" class="input-field"></div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div class="input-group"><label class="input-label">المحافظة</label><input type="text" id="editUserGovernorate" class="input-field"></div>
+                <div class="input-group"><label class="input-label">المركز / المدينة</label><input type="text" id="editUserCenter" class="input-field"></div>
+            </div>
+            <div class="input-group"><label class="input-label">العنوان بالتفصيل</label><input type="text" id="editUserAddress" class="input-field"></div>
+            <div class="input-group"><label class="input-label">ملاحظات العنوان</label><input type="text" id="editUserAddressNotes" class="input-field"></div>
             <div class="input-group"><label class="input-label">كلمة المرور</label><input type="text" id="editUserPassword" class="input-field" placeholder="أدخل كلمة المرور الجديدة" style="direction:ltr;"></div>
-            <div style="display:flex; gap:10px; margin-top:20px;"><button class="login-btn" style="flex:1;" onclick="saveUserEdit()">حفظ</button><button class="google-btn" style="flex:1;" onclick="saveUserPassword()"><i class="fas fa-key"></i> حفظ كلمة المرور</button><button class="google-btn" style="flex:1;" onclick="closeUserEditModal()">إلغاء</button></div>
+            <div style="display:flex; gap:10px; margin-top:20px;"><button class="login-btn" style="flex:1;" onclick="saveUserEdit()">حفظ البيانات</button><button class="google-btn" style="flex:1;" onclick="closeUserEditModal()">إلغاء</button></div>
         </div>
     </div>
 
@@ -1880,7 +1894,10 @@
         <div class="founder-cover"></div>
         <div class="founder-card">
             <div class="founder-avatar" onclick="openImageModal()" title="اضغط لتكبير الصورة"><img src="https://i.ibb.co/Fb0bXv47/1b7c163c815821997ef4c0271269d86e-0.webp" alt="صورة المؤسس" loading="lazy"></div>
-            <button type="button" class="founder-name founder-name-btn" onclick="openFounderFullProfile()" aria-label="عرض الملف الشخصي الكامل للمؤس">م / محمد سعد</button>
+            <button type="button" class="founder-name founder-name-btn" onclick="openFounderFullProfile()" aria-label="عرض الملف الشخصي الكامل للمؤس">
+                م / محمد سعد
+                <span class="founder-royal-badge"><i class="fas fa-crown"></i> مؤسس المنصة</span>
+            </button>
             <div class="founder-title">مهندس برمجيات مصري، مؤسس ورئيس شركة Misar Systems</div>
             <div class="founder-bio"><i class="fas fa-quote-right"></i><p>تم تأسيس الشركة عام 2026 بهدف تطوير حلول رقمية حديثة تخدم المجتمع والأسواق المحلية في مصر.</p></div>
             <div class="founder-contact">
@@ -1920,7 +1937,10 @@
         <div class="founder-bio-card">
             <div class="founder-bio-head">
                 <img class="founder-bio-photo" src="https://i.ibb.co/Fb0bXv47/1b7c163c815821997ef4c0271269d86e-0.webp" alt="صورة المؤس" loading="lazy">
-                <h2 class="founder-bio-name" id="founderBioName">محمد سعد محمود الجيلاني</h2>
+                <h2 class="founder-bio-name" id="founderBioName">
+                    محمد سعد محمود الجيلاني
+                    <span class="founder-royal-badge"><i class="fas fa-crown"></i> المؤسس</span>
+                </h2>
                 <div class="founder-bio-alias">المعروف باسم: <strong>محمد الجيلاني</strong></div>
                 <div class="founder-bio-role">مؤس ومدير تنفيذي — MISAR SYSTEMS</div>
             </div>
@@ -2280,6 +2300,8 @@ if (session) {
                     openOrderFromPush(pushOrderId);
                 }
                 showToast('تم تسجيل الدخول بنجاح', 'success');
+                // إرسال طلب MISAR TECH المحفوظ مؤقتًا (لو الزائر كان قد عبّأ النموذج قبل التسجيل)
+                if (typeof submitPendingMisarTechRequest === 'function') setTimeout(submitPendingMisarTechRequest, 1200);
 
                 // تحديث معلومات المستخدم في الواجهة
                 updateUserInfo();
