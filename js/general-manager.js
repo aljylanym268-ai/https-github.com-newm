@@ -27,6 +27,7 @@ const MISAR_GM_SECTIONS = [
     { key: 'banners', label: 'البنرات', icon: 'fas fa-image', actions: ['view', 'edit'] },
     { key: 'locations', label: 'المواقع', icon: 'fas fa-map-marked-alt', actions: ['view', 'edit'] },
     { key: 'reports', label: 'الإحصائيات والتقارير', icon: 'fas fa-chart-bar', actions: ['view'] },
+    { key: 'complaints', label: 'البلاغات', icon: 'fas fa-flag', actions: ['view', 'edit', 'delete'] },
     { key: 'activity_logs', label: 'سجل النشاط', icon: 'fas fa-history', actions: ['view'] },
     { key: 'settings', label: 'الإعدادات', icon: 'fas fa-cog', actions: ['view', 'edit'] }
 ];

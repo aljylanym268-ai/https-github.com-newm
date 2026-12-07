@@ -801,6 +801,12 @@ function createBuyerOrderCard(order) {
         </div>`;
     }
 
+    // زر الإبلاغ عن الطلب (متاح دائماً للمشتري)
+    let reportOrderHtml = '';
+    if (typeof misarReportOrderButton === 'function') {
+        reportOrderHtml = misarReportOrderButton(order);
+    }
+
     // عرض أزرار الإجراءات حسب حالة الطلب
     let actionsHtml = '';
     if (order.status === 'pending') {
@@ -824,6 +830,7 @@ function createBuyerOrderCard(order) {
         <div class="order-timeline" style="margin-top:15px;">${timeline}</div>
         ${returnHtml}
         ${otpDisplay}${deliveryHtml}
+        ${reportOrderHtml}
         ${actionsHtml}`;
 
     return card;

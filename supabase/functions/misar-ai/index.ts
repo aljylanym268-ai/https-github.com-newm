@@ -21,6 +21,52 @@ const CORS_HEADERS = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS_HEADERS, "Content-Type": "application/json" }});
 
+// ============ حماية من الاستنزاف (Rate Limiting) ============
+// مخزنة في الذاكرة لكل instance (بدون قاعدة بيانات) — تعتمد على نافذة ساعة
+const RATE_LIMIT_MAP = new Map<string, { count: number; resetAt: number }>();
+
+/** يعيد true إن كان مسموحاً، ويضيف عدّاد جديد. المفتاح مثل "ip:1.2.3.4" أو "user:uuid" */
+function rateLimit(key: string, maxRequests: number): boolean {
+  const HOUR = 60 * 60 * 1000;
+  const now = Date.now();
+  const entry = RATE_LIMIT_MAP.get(key);
+  if (!entry || now > entry.resetAt) {
+    RATE_LIMIT_MAP.set(key, { count: 1, resetAt: now + HOUR });
+    return true;
+  }
+  if (entry.count >= maxRequests) return false;
+  entry.count++;
+  return true;
+}
+
+// تنظيف دوري للمفاتيح القديمة (كل 5 دقائق) لمنع تضخم الذاكرة
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of RATE_LIMIT_MAP.entries()) {
+    if (now > v.resetAt) RATE_LIMIT_MAP.delete(k);
+  }
+}, 5 * 60 * 1000);
+
+/** يتحقق من أن صاحب التوكن مستخدم حقيقي مسجّل الدخول (التحقق على الخادم). */
+async function verifyAuthUser(req: Request): Promise<string | null> {
+  const authHeader = req.headers.get("Authorization") || "";
+  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+  if (!token) return null;
+
+  const url = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !serviceKey) return null;
+
+  try {
+    const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+    const { data: userData, error } = await admin.auth.getUser(token);
+    if (error || !userData?.user) return null;
+    return userData.user.id;
+  } catch {
+    return null;
+  }
+}
+
 /** يتحقق من أن صاحب التوكن مؤسس/مدير فعلاً (التحقق على الخادم). */
 async function verifyFounderRole(req: Request): Promise<boolean> {
   const authHeader = req.headers.get("Authorization") || "";
@@ -68,8 +114,17 @@ serve(async (req) => {
     return new Response(JSON.stringify({ error: "GEMINI_API_KEY is not configured" }), { status: 500, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
   }
 
+  // تجربة عدة نماذج بالترتيب حتى ينجح أحدها
+  const MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
+
+  // حدود صارمة على حجم الطلب لمنع استنزاف المفتاح (cost-abuse)
+  const MAX_MESSAGES = 20;
+  const MAX_CONTENT_CHARS = 8000;
+
   try {
-    const { messages, mode } = await req.json();
+    const reqBody = await req.json();
+    let messages = reqBody?.messages;
+    const mode = reqBody?.mode;
     if (!Array.isArray(messages) || messages.length === 0) {
       return new Response(JSON.stringify({ error: "messages is required" }), { status: 400, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
     }
@@ -77,6 +132,58 @@ serve(async (req) => {
     // وضع المؤس: لا يُسمح به إلا لمؤس/مدير حقي وفقاً لجدول user_data
     if (mode === "founder" && !(await verifyFounderRole(req))) {
       return json({ error: "founder mode not allowed" }, 403);
+    }
+
+    // تحديد حجم الرسائل قبل أي معالجة (حماية من استنزاف المفتاح)
+    if (messages.length > MAX_MESSAGES) messages = messages.slice(-MAX_MESSAGES);
+    messages = messages.map((m: { role: string; content: string }) => ({
+      role: String(m?.role || "user"),
+      content: String(m?.content || "").slice(0, MAX_CONTENT_CHARS),
+    }));
+
+    // وضع مساعد صياغة الطلبات (قسم MISAR TECH)
+    // يفرض نتيجة JSON منظمة — متاح للزائر غير المسجل أيضاً لكن بحصة صغيرة لكل IP
+    // (منع استنزاف المفتاح: مسجل 30/ساعة، زائر مجهول 8/ساعة لكل IP)
+    if (mode === "request-assistant") {
+      const userId = await verifyAuthUser(req);
+      if (!userId) {
+        // حصة الزائر المجهول: 8 طلبات/ساعة لكل IP
+        const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
+                   req.headers.get("cf-connecting-ip") || "unknown";
+        if (!rateLimit("ip:" + ip, 8)) {
+          return json({ error: "عدد المحاولات المسموح انتهى، سجّل حساباً أو حاول بعد ساعة" }, 429);
+        }
+      } else {
+        // حصة المستخدم المسجل: 30 طلب/ساعة
+        if (!rateLimit("user:" + userId, 30)) {
+          return json({ error: "وصلت للحد الأقصى، حاول بعد ساعة" }, 429);
+        }
+      }
+      const sys = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n");
+      const contents = messages.filter((m) => m.role !== "system").map((m) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: m.content }],
+      }));
+      const aiBody: Record<string, unknown> = {
+        contents,
+        generationConfig: { temperature: 0.3, maxOutputTokens: 2048, responseMimeType: "application/json" },
+      };
+      if (sys) aiBody.systemInstruction = { parts: [{ text: sys }] };
+      let lastAssistantErr = "";
+      for (const model of MODELS) {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(aiBody) }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const reply = data.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("").trim() ?? null;
+          return json({ reply });
+        }
+        lastAssistantErr = await res.text();
+        console.error(`Gemini assistant error (${model}):`, lastAssistantErr);
+      }
+      return json({ error: "AI provider error", details: lastAssistantErr.slice(0, 500) }, 502);
     }
 
     // تحويل صيغة OpenAI إلى صيغة Gemini
@@ -92,8 +199,6 @@ serve(async (req) => {
     };
     if (system) body.systemInstruction = { parts: [{ text: system }] };
 
-    // تجربة عدة نماذج بالترتيب حتى ينجح أحدها
-    const MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"];
     let lastErr = "";
     for (const model of MODELS) {
       const res = await fetch(

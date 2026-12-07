@@ -232,6 +232,12 @@
                     <label class="input-label">ملاحظات العنوان (اختياري)</label>
                     <input type="text" class="input-field" id="registerAddressNotes" placeholder="أي تفاصيل إضافية عن العنوان...">
                 </div>
+                <div class="input-group" style="margin-top:14px;">
+                    <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer; font-size:0.88rem; line-height:1.6; direction:rtl; text-align:right;" onclick="event.stopPropagation();">
+                        <input type="checkbox" id="registerPolicyAgree" style="width:20px; height:20px; margin-top:2px; accent-color:#1a237e; cursor:pointer; flex-shrink:0;">
+                        <span>أوافق على <a href="#" onclick="event.preventDefault(); event.stopPropagation(); misarShowPolicyScreen();" style="color:#1a237e; font-weight:800; text-decoration:underline; pointer-events:auto; cursor:pointer;">سياسة الخصوصية وحماية البيانات</a> <span style="color:#c62828;">*</span></span>
+                    </label>
+                </div>
                 <button class="login-btn" id="registerBtn"><i class="fas fa-user-plus"></i> إنشاء حساب</button>
                 <div class="login-footer">
                     <p>لديك حساب بالفعل؟ <a href="#" id="showLoginLink">تسجيل الدخول</a></p>
@@ -370,6 +376,26 @@
                         <option value="other">أخرى</option>
                     </select>
                 </div>
+                <!-- MISAR AI - مساعد صياغة الطلبات داخل النموذج -->
+                <div class="mt-ai-inline-box" id="mtAiInlineBox">
+                    <div class="mt-ai-inline-heading">
+                        <i class="fas fa-wand-magic-sparkles"></i> MISAR AI — مساعد صياغة الطلبات الذكي
+                    </div>
+                    <p class="mt-ai-inline-hint">مش عارف تكتب طلبك إزاي؟ اكتب فكرتك بلغتك العادية — بالعامية أو بشرح غير مرتب — وسيبلّه بالذكاء الاصطناعي يصيغهولك في شكل طلب احترافي، وبعدها راجع وعدّل قبل الإرسال.</p>
+                    <textarea id="mtAiRawInput" rows="3" maxlength="3000" placeholder="مثال: عايز موقع لبيع المنتجات اللي عندي، العميل يقدر يطلب وي دفع عند الاستلام..."></textarea>
+                    <div class="mt-ai-actions-row">
+                        <button type="button" class="btn btn-primary btn-sm" id="mtAiLearnBtn" onclick="misarAiRewriteRequest()">
+                            <i class="fas fa-wand-magic-sparkles"></i> علّمه بالذكاء الاصطناعي
+                        </button>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="clearMisarAiAssistantInput()">
+                            <i class="fas fa-broom"></i> مسح
+                        </button>
+                    </div>
+                    <div id="mtAiAssistantError" role="alert" style="display:none;"></div>
+                    <div id="mtAiAssistantStatus" style="display:none; text-align:center; color:#1a237e; padding:6px 0;">
+                        <i class="fas fa-spinner fa-spin"></i> جاري تحليل طلبك وصياغته...
+                    </div>
+                </div>
                 <div class="mt-form-group">
                     <label>عنوان مختصر للمشروع *</label>
                     <input type="text" id="mtTitle" maxlength="120" placeholder="عنوان يلخّص فكرتك">
@@ -504,6 +530,8 @@
             <a href="#" class="menu-item" id="generalManagerDashboardMenuItem" style="display:none;" onclick="showScreen('generalManagerDashboardScreen')"><div class="menu-icon"><i class="fas fa-user-tie"></i></div><div class="menu-text">لوحة المدير العام</div><i class="fas fa-chevron-left menu-arrow"></i></a>
             <a href="#" class="menu-item" onclick="openLocationSettings()"><div class="menu-icon"><i class="fas fa-map-marker-alt"></i></div><div class="menu-text">تغيير المنطقة</div><i class="fas fa-chevron-left menu-arrow"></i></a>
             <a href="#" class="menu-item" onclick="showScreen('editProfileScreen')"><div class="menu-icon"><i class="fas fa-user-edit"></i></div><div class="menu-text">تعديل الملف الشخصي</div><i class="fas fa-chevron-left menu-arrow"></i></a>
+            <a href="#" class="menu-item" id="misarMyReportsMenuItem" style="display:none;" onclick="misarShowMyReports()"><div class="menu-icon"><i class="fas fa-flag"></i></div><div class="menu-text">بلاغاتي</div><i class="fas fa-chevron-left menu-arrow"></i></a>
+            <a href="#" class="menu-item" onclick="misarOpenReportModal('user', appState.user ? appState.user.id : null, 'حسابي')"><div class="menu-icon"><i class="fas fa-exclamation-circle"></i></div><div class="menu-text">الإبلاغ عن مشكلة</div><i class="fas fa-chevron-left menu-arrow"></i></a>
             <div style="padding: 0 5%; margin-top: 10px;">
                 <button class="login-btn" onclick="refreshUserDataManually()" style="background: linear-gradient(135deg, #1a237e, #0d47a1); padding: 12px;">
                     <i class="fas fa-sync-alt"></i> تحديث بياناتي
@@ -512,6 +540,7 @@
             <div style="margin: 20px 0 10px; color:#1a237e; font-weight:700;">إعدادات الحساب</div>
             <a href="#" class="menu-item" onclick="showChangePasswordModal()"><div class="menu-icon"><i class="fas fa-key"></i></div><div class="menu-text">تغيير كلمة المرور</div><i class="fas fa-chevron-left menu-arrow"></i></a>
             <a href="#" class="menu-item" onclick="showSecurityModal()"><div class="menu-icon"><i class="fas fa-shield-alt"></i></div><div class="menu-text">إعدادات الأمان</div><i class="fas fa-chevron-left menu-arrow"></i></a>
+            <a href="#" class="menu-item" onclick="misarShowPolicyScreen()"><div class="menu-icon"><i class="fas fa-file-contract"></i></div><div class="menu-text">سياسة الخصوصية</div><i class="fas fa-chevron-left menu-arrow"></i></a>
             <a href="#" class="menu-item warning" onclick="switchAccount()"><div class="menu-icon"><i class="fas fa-exchange-alt"></i></div><div class="menu-text">تبديل الحساب</div><i class="fas fa-chevron-left menu-arrow"></i></a>
             <a href="#" class="menu-item danger" id="logoutMenuItem" style="display:none;" onclick="confirmLogout()"><div class="menu-icon"><i class="fas fa-sign-out-alt"></i></div><div class="menu-text">تسجيل الخروج</div><i class="fas fa-chevron-left menu-arrow"></i></a>
             <a href="#" class="menu-item" id="loginMenuItem" onclick="showScreen('loginScreen')"><div class="menu-icon"><i class="fas fa-sign-in-alt"></i></div><div class="menu-text">تسجيل الدخول</div><i class="fas fa-chevron-left menu-arrow"></i></a>
@@ -999,20 +1028,32 @@
             <!-- تبويب البلاغات -->
             <div id="tab-reports" class="founder-tab-panel">
                 <div class="founder-toolbar">
-                    <div class="search-box"><i class="fas fa-search"></i><input type="text" id="reportSearchInput" placeholder="ابحث بنوع البلاغ، المبلغ، السبب..." oninput="filterReports()"></div>
-                    <button class="filter-btn" onclick="filterReportsByStatus('all')">الكل</button>
-                    <button class="filter-btn" onclick="filterReportsByStatus('pending')">قيد المراجعة</button>
-                    <button class="filter-btn" onclick="filterReportsByStatus('approved')">مقبول</button>
-                    <button class="filter-btn" onclick="filterReportsByStatus('rejected')">مرفوض</button>
+                    <div class="search-box"><i class="fas fa-search"></i><input type="text" id="reportSearchInput" placeholder="ابحث بالرقم، المبلغ، النوع، التفاصيل..." oninput="misarFilterReportsList()"></div>
+                    <div id="misarReportsStatusBtns" style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button class="filter-btn active" data-status="all" onclick="misarFilterReportsByStatus('all')">الكل</button>
+                        <button class="filter-btn" data-status="new" onclick="misarFilterReportsByStatus('new')">جديد</button>
+                        <button class="filter-btn" data-status="in_review" onclick="misarFilterReportsByStatus('in_review')">قيد المراجعة</button>
+                        <button class="filter-btn" data-status="action_taken" onclick="misarFilterReportsByStatus('action_taken')">تم اتخاذ إجراء</button>
+                        <button class="filter-btn" data-status="rejected" onclick="misarFilterReportsByStatus('rejected')">مرفوض</button>
+                        <button class="filter-btn" data-status="closed" onclick="misarFilterReportsByStatus('closed')">مغلق</button>
+                    </div>
                 </div>
                 <div id="reportsTableWrapper">
                     <table class="founder-table" id="reportsTable">
                         <thead>
-                            <tr><th>المبلغ</th><th>نوع البلاغ</th><th>السبب</th><th>التاريخ</th><th>الحالة</th><th>الإجراءات</th></tr>
+                        <tr>
+                            <th>الرقم</th>
+                            <th>المُبلِّغ</th>
+                            <th>النوع / عن</th>
+                            <th>التفاصيل</th>
+                            <th>الحالة</th>
+                            <th>إجراءات</th>
+                        </tr>
                         </thead>
-                        <tbody id="reportsTableBody"></tbody>
+                        <tbody id="misarReportsTableBody"></tbody>
                     </table>
                 </div>
+                <table style="display:none;"><tbody id="reportsTableBody"></tbody></table>
                 <div class="pagination" id="reportsPagination"></div>
             </div>
 
@@ -1555,31 +1596,31 @@
                     <div id="gmSettingsForm"></div>
                 </div>
             </div>
-        </div>
-        <!-- طلبات MISAR TECH (المدير العام) -->
-        <div id="gm-tab-misar_tech" class="gm-tab-panel founder-tab-panel">
-            <div class="founder-toolbar">
-                <div class="search-box"><i class="fas fa-search"></i><input type="text" id="gmMtSearchInput" placeholder="ابحث بالاسم أو العنوان..." oninput="renderMisarTechAdminTable('gm')"></div>
-                <select id="gmMtStatusFilter" onchange="renderMisarTechAdminTable('gm')">
-                    <option value="">كل الحالات</option>
-                    <option value="new">جديد</option>
-                    <option value="reviewing">قيد المراجعة</option>
-                    <option value="quoted">تم التسعير</option>
-                    <option value="in_progress">قيد التنفيذ</option>
-                    <option value="delivered">تم التسليم</option>
-                    <option value="cancelled">ملغي</option>
-                </select>
-                <input type="date" id="gmMtDateFilter" onchange="renderMisarTechAdminTable('gm')">
-                <button class="btn btn-outline" onclick="loadMisarTechRequests()"><i class="fas fa-sync-alt"></i> تحديث</button>
-            </div>
-            <div id="gmMisarTechAdminTableWrapper">
-                <table class="founder-table" id="gmMisarTechAdminTable">
-                    <thead><tr><th>العميل</th><th>نوع المشروع</th><th>العنوان</th><th>الحالة</th><th>السعر</th><th>التاريخ</th><th></th></tr></thead>
-                    <tbody id="gmMisarTechAdminTableBody"><tr><td colspan="7" style="text-align:center;color:#666;">جاري التحميل...</td></tr></tbody>
-                </table>
-            </div>
-        </div>
 
+            <!-- طلبات MISAR TECH (المدير العام) -->
+            <div id="gm-tab-misar_tech" class="gm-tab-panel founder-tab-panel">
+                <div class="founder-toolbar">
+                    <div class="search-box"><i class="fas fa-search"></i><input type="text" id="gmMtSearchInput" placeholder="ابحث بالاسم أو العنوان..." oninput="renderMisarTechAdminTable('gm')"></div>
+                    <select id="gmMtStatusFilter" onchange="renderMisarTechAdminTable('gm')">
+                        <option value="">كل الحالات</option>
+                        <option value="new">جديد</option>
+                        <option value="reviewing">قيد المراجعة</option>
+                        <option value="quoted">تم التسعير</option>
+                        <option value="in_progress">قيد التنفيذ</option>
+                        <option value="delivered">تم التسليم</option>
+                        <option value="cancelled">ملغي</option>
+                    </select>
+                    <input type="date" id="gmMtDateFilter" onchange="renderMisarTechAdminTable('gm')">
+                    <button class="btn btn-outline" onclick="loadMisarTechRequests()"><i class="fas fa-sync-alt"></i> تحديث</button>
+                </div>
+                <div id="gmMisarTechAdminTableWrapper">
+                    <table class="founder-table" id="gmMisarTechAdminTable">
+                        <thead><tr><th>العميل</th><th>نوع المشروع</th><th>العنوان</th><th>الحالة</th><th>السعر</th><th>التاريخ</th><th></th></tr></thead>
+                        <tbody id="gmMisarTechAdminTableBody"><tr><td colspan="7" style="text-align:center;color:#666;">جاري التحميل...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
     </div> <!-- end generalManagerDashboardScreen -->
 
     <!-- ====== مودال محادثة المدير العام مع المؤسس ====== -->
@@ -1608,7 +1649,7 @@
 
 <!-- ========== شاشات الأقسام الرئيسية ========== -->
     <div class="screen hidden" id="categoryProductsScreen">
-        <div class="app-header home-header">
+        <div class="app-header">
             <div class="header-content">
                 <div class="header-left">
                     <button class="back-btn active" onclick="goBack()"><i class="fas fa-arrow-right"></i></button>
@@ -2040,6 +2081,8 @@
 <script src="js/banners.js"></script>
 <script src="js/products.js"></script>
 <script src="js/product.js"></script>
+<script src="js/reports.js?v=20261202-1"></script>
+    <script src="js/privacy-policy.js"></script>
 <script src="js/cart.js"></script>
 <script src="js/returns.js"></script>
 <script src="js/founder-control-center.js"></script>
@@ -2114,6 +2157,25 @@ if (session) {
             navigator.serviceWorker.register('./sw.js').then((registration) => {
                 console.log('✅ تم تسجيل Service Worker بنجاح');
                 appState.swRegistration = registration;
+                // 🛡️ حماية إضافية ضد خروج الحسابات عند نشر تحديث:
+                // لو فيه Service Worker جديد بنتظر (waiting) أو بيتثبت (installing)،
+                // نفعّله فوراً بدل ما يستنى المستخدم يقفل كل التابات.
+                // ده بيمنع تعارض نسختين قديمة/جديدة في تجديد نفس refresh_token
+                // (السبب الرئيسي لـ refresh_token_already_used والخروج التلقائي).
+                const activate = (worker) => {
+                    if (worker) {
+                        worker.addEventListener('statechange', () => {
+                            if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+                                worker.postMessage({ action: 'skipWaiting' });
+                            }
+                        });
+                    }
+                };
+                if (registration.waiting) activate(registration.waiting);
+                if (registration.installing) activate(registration.installing);
+                registration.addEventListener('updatefound', () => {
+                    activate(registration.installing);
+                });
             }).catch((swErr) => {
                 console.warn('فشل تسجيل Service Worker:', swErr);
             });
@@ -2406,6 +2468,12 @@ if (session) {
         // زر التسجيل
         document.getElementById('registerBtn')?.addEventListener('click', function(e) {
             e.preventDefault();
+            const policyChk = document.getElementById('registerPolicyAgree');
+            if (policyChk && !policyChk.checked) {
+                showToast('يجب الموافقة على سياسة الخصوصية أولاً', 'error');
+                policyChk.focus();
+                return;
+            }
             if (typeof signUpWithEmail === 'function') signUpWithEmail();
             else showToast('حدث خطأ في النظام', 'error');
         });
@@ -2548,7 +2616,7 @@ if (session) {
             case 'services': if (typeof loadServicesTableAdmin === 'function') loadServicesTableAdmin(); break;
             case 'orders': if (typeof loadOrdersTableAdmin === 'function') loadOrdersTableAdmin(); break;
             case 'misar-tech': if (typeof loadMisarTechRequests === 'function') loadMisarTechRequests(); break;
-            case 'reports': if (typeof loadReportsTable === 'function') loadReportsTable(); break;
+            case 'reports': if (typeof misarLoadReportsAdmin === 'function') misarLoadReportsAdmin(); else if (typeof loadReportsTable === 'function') loadReportsTable(); break;
             case 'gm-chat': if (typeof initFounderGmChat === 'function') initFounderGmChat(); break;
 case 'logs': if (typeof loadLogsTable === 'function') loadLogsTable(); break;
             case 'banners': if (typeof refreshBannersAdmin === 'function') refreshBannersAdmin(); break;

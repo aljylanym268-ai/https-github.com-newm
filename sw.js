@@ -23,6 +23,10 @@ const APP_SHELL = [
 
 // ========== تثبيت الـ Service Worker ==========
 self.addEventListener('install', (event) => {
+  // استجابة سريعة لأمر skipWaiting من الصفحة (تحديث فوري بدون انتظار قفل التابات)
+  self.addEventListener('message', (e) => {
+    if (e.data && e.data.action === 'skipWaiting') self.skipWaiting();
+  });
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {

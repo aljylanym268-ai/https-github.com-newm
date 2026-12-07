@@ -126,7 +126,7 @@ async function refreshFounderDashboard() {
                 case 'services': loadServicesTableAdmin(); break;
                 case 'orders': loadOrdersTableAdmin(); break;
                 case 'misar-tech': if (typeof loadMisarTechRequests === 'function') loadMisarTechRequests(); break;
-                case 'reports': loadReportsTable(); break;
+                case 'reports': if (typeof misarLoadReportsAdmin === 'function') misarLoadReportsAdmin(); else loadReportsTable(); break;
                 case 'logs': loadLogsTable(); break;
                 case 'banners': if (typeof refreshBannersAdmin === 'function') await refreshBannersAdmin(); break;
                 case 'settings': loadSettingsForm(); break;
@@ -154,7 +154,7 @@ window.switchFounderTab = function (tabId) {
         case 'properties': loadPropertiesTable(); break;
         case 'services': loadServicesTableAdmin(); break;
         case 'orders': loadOrdersTableAdmin(); break;
-        case 'reports': loadReportsTable(); break;
+        case 'reports': if (typeof misarLoadReportsAdmin === 'function') misarLoadReportsAdmin(); else loadReportsTable(); break;
         case 'logs': loadLogsTable(); break;
         case 'banners': if (typeof refreshBannersAdmin === 'function') refreshBannersAdmin(); break;
         case 'settings': loadSettingsForm(); break;

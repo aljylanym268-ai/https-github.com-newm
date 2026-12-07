@@ -2335,7 +2335,7 @@ window.suspendClient = async function(userId) {
 };
 
 window.deleteClientConfirm = async function(userId) {
-    if (!confirm('حذف هذا العميل نهائياً؟')) return;
+    if (!confirm('⚠️ حذف حقيقي نهائي: سيُحذف حساب العميل وبياناته نهائياً ولا يمكن التراجع. هل أنت متأكد؟')) return;
     showLoading(true);
     try {
         await deleteClient(userId);

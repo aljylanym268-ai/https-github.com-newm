@@ -135,6 +135,10 @@ async function openProductDetail(product) {
                         <i class="fas fa-share-alt"></i>
                     </button>
                 </div>
+                <!-- زر الإبلاغ عن المنتج -->
+                <div style="text-align:center; margin:12px 0;">
+                    ${typeof misarReportProductButton === 'function' ? misarReportProductButton(product) : ''}
+                </div>
                 <div class="product-specifications">
                     <h3>مواصفات المنتج</h3>
                     <div class="spec-grid">

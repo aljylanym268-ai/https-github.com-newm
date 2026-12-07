@@ -74,6 +74,13 @@ function validateMisarTechForm() {
     const get = id => (document.getElementById(id)?.value || '').trim();
     const name = get('mtName'), contact = get('mtContact'), type = get('mtProjectType');
     const title = get('mtTitle'), brief = get('mtBrief'), budget = get('mtBudget'), deadline = get('mtDeadline');
+    // حدود صارمة على أطوال الإدخالات (حماية من قاعدة بيانات تتعب أو تعطل)
+    if (name.length > 80) return { ok: false, msg: 'الاسم طويل جدًا (80 حرفًا كحد أقصى)' };
+    if (contact.length > 120) return { ok: false, msg: 'وسيلة التواصل طويلة جدًا' };
+    if (title.length > 150) return { ok: false, msg: 'العنوان طويل جدًا' };
+    if (brief.length > 5000) return { ok: false, msg: 'وصف الفكرة طويل جدًا (5000 حرف كحد أقصى)' };
+    if ((budget || '').length > 100) return { ok: false, msg: 'الميزانية طويلة جدًا' };
+    if ((get('mtNotes') || '').length > 1000) return { ok: false, msg: 'ملاحظات طويلة جدًا' };
     if (!name) return { ok: false, msg: 'الاسم مطلوب' };
     if (name.length < 3) return { ok: false, msg: 'الاسم قصير جدًا (3 أحرف على الأقل)' };
     if (!contact) return { ok: false, msg: 'وسيلة التواصل مطلوبة' };
@@ -190,9 +197,9 @@ function renderMisarTechAdminTable(ctx = 'founder') {
             <td>${r.quoted_price ? escapeHTML(r.quoted_price) : '—'}</td>
             <td>${r.created_at ? new Date(r.created_at).toLocaleDateString('ar-EG') : ''}</td>
             <td>
-                <button class="btn btn-outline btn-sm" onclick="openMisarTechDetails('${r.id}', '${ctx}')">التفاصيل</button>
+                <button class="btn btn-outline btn-sm" onclick="openMisarTechDetails('${escapeHTML(r.id)}', '${escapeHTML(ctx)}')">التفاصيل</button>
                 ${ctx === 'founder' && typeof misarIsFounder === 'function' && misarIsFounder()
-                    ? `<button class="remove-btn btn-sm" onclick="deleteMisarTechRequest('${r.id}')" aria-label="حذف طلب ${escapeHTML(r.project_title || '')}"><i class="fas fa-trash-alt"></i> حذف</button>`
+                    ? `<button class="remove-btn btn-sm" onclick="deleteMisarTechRequest('${escapeHTML(r.id)}')" aria-label="حذف طلب ${escapeHTML(r.project_title || '')}"><i class="fas fa-trash-alt"></i> حذف</button>`
                     : ''}
             </td>
         </tr>`).join('');
@@ -339,6 +346,137 @@ async function submitPendingMisarTechRequest() {
     }
 }
 
+// ============================================================
+// MISAR AI — مساعد صياغة الطلبات الذكي (داخل نموذج MISAR TECH)
+// يعمل عبر Edge Function فقط (OpenAI/Gemini من السيرفر) — لا مفاتيح في الواجهة
+// المبدأ: العميل يكتب فكرته بالعامية، والذكاء الاصطناعي يعبّي حقول النموذج
+// الرسمية (العنوان/الوصف/النوع/الملاحظات) — والعميل يراجع ويعدل قبل الإرسال.
+// ============================================================
+
+const MISAR_AI_ASSISTANT_PROMPT = `أنت "MISAR AI — مساعد صياغة الطلبات" داخل قسم MISAR TECH لمنصة MISAR SYSTEMS.
+مهمتك: العميل يكتب احتياجه بلغته العادية (قد تكون عامية أو شرح غير مرتب)، وأنت تعيد صياغته في شكل طلب مشروع احترافي ومنظم — دون إضافة أي شيء لم يذكره العميل.
+
+قواعد صارمة:
+1. لا تخترع أي متطلبات أو مميزات أو تقنيات أو أرقام لم يذكرها العميل.
+2. إن كان الشرح ناقصًا، اكتب ما هو ناقص في حقل "missing_info" كأسئلة توضيحية للعميل — ولا تخمّن الإجابة.
+3. صياغتك بالعربية الفصحى الواضحة، منظمة واحترافية.
+4. أعد النتيجة حصراً بصيغة JSON صالح بدون أي نص قبله أو بعده، بهذا الشكل:
+{"project_type":"website|store|mobile_app|business_system|ai_automation|other","title":"...","brief":"...","notes":"...","missing_info":["...","..."]}
+5. الحقول:
+   - project_type: نوع المشروع الأقرب من القائمة أعلاه حسب كلام العميل فقط (افتراضي "other").
+   - title: عنوان مختصر للمشروع (لا يزيد عن 12 كلمة).
+   - brief: وصف المشروع الكامل — الهدف + المميزات والوظائف المطلوبة + المتطلبات التقنية إن ذكرها العميل، كل شيء من كلامه فقط، بصياغة منظمة.
+   - notes: أي معلومات ناقصة تحتاج توضيحًا من العميل (اكتبها كأسئلة واضحة) — أو نص فارغ إن لم يكن هناك شيء ناقص.
+6. إن كان كلام العميل لا يفهم منه شيء على الإطلاق، اجعل الحقول فارغة وضع سؤالك في notes.
+7. لا تكتب أي شيء خارج JSON.`;
+
+function clearMisarAiAssistantInput() {
+    const el = document.getElementById('mtAiRawInput');
+    if (el) el.value = '';
+    misarAiShowMsg('', '');
+}
+function misarAiShowMsg(type, text) {
+    const err = document.getElementById('mtAiAssistantError');
+    if (!err) return;
+    err.style.display = text ? 'block' : 'none';
+    err.textContent = text || '';
+    err.style.color = type === 'error' ? '#c62828' : '#1a237e';
+    err.style.padding = text ? '8px 0' : '0';
+}
+function misarAiSetBusy(busy) {
+    const status = document.getElementById('mtAiAssistantStatus');
+    const btn = document.getElementById('mtAiLearnBtn');
+    if (status) status.style.display = busy ? 'block' : 'none';
+    if (btn) { btn.disabled = busy; btn.style.opacity = busy ? '0.6' : '1'; }
+}
+
+// استدعاء Edge Function بوضع "صياغة الطلبات"
+async function misarAiAssistantCall(rawText) {
+    const sessionResult = await supabaseClient.auth.getSession();
+    const session = sessionResult?.data?.session;
+    const headers = { 'Content-Type': 'application/json' };
+    if (session?.access_token) headers['Authorization'] = 'Bearer ' + session.access_token;
+    const res = await fetch(MISAR_AI_CONFIG.edgeFunctionUrl, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+            mode: 'request-assistant',
+            messages: [
+                { role: 'system', content: MISAR_AI_ASSISTANT_PROMPT },
+                { role: 'user', content: rawText }
+            ]
+        })
+    });
+    if (!res.ok) {
+        let detail = '';
+        try { detail = (await res.json())?.error || ''; } catch (e) {}
+        throw new Error('HTTP ' + res.status + (detail ? ' — ' + detail : ''));
+    }
+    const data = await res.json();
+    return data.reply || null;
+}
+
+// استخراج JSON من رد النموذج (مع تحمّل محاصر بـ ```json أو نص زائد)
+function parseMisarAiAssistantReply(reply) {
+    if (!reply) return null;
+    let text = String(reply).trim();
+    text = text.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start === -1 || end === -1 || end <= start) return null;
+    try { return JSON.parse(text.slice(start, end + 1)); } catch (e) { return null; }
+}
+
+let misarAiBusy = false;
+
+async function misarAiRewriteRequest(isRetry = false) {
+    if (misarAiBusy) return;
+    const rawEl = document.getElementById('mtAiRawInput');
+    let raw = (rawEl?.value || '').trim();
+    // في حالة إعادة الصياغة: استخدم آخر نص خام محفوظ إن كان الحقل فارغًا
+    if (!raw && isRetry) raw = sessionStorage.getItem('misarAiLastRaw') || '';
+    if (raw) sessionStorage.setItem('misarAiLastRaw', raw);
+    if (raw.length < 5) { misarAiShowMsg('error', 'اكتب فكرتك أولاً (5 أحرف على الأقل) قبل الضغط على «علّمه بالذكاء الاصطناعي»'); return; }
+
+    misarAiShowMsg('', '');
+    misarAiBusy = true;
+    misarAiSetBusy(true);
+    try {
+        const reply = await misarAiAssistantCall(raw);
+        const parsed = parseMisarAiAssistantReply(reply);
+        if (!parsed || (!parsed.title && !parsed.brief)) {
+            throw new Error('تعذر تحليل رد الذكاء الاصطناعي، حاول مرة أخرى أو أكمل الحقول يدويًا.');
+        }
+        applyMisarAiResult(parsed, raw);
+    } catch (e) {
+        console.warn('MISAR AI assistant:', e);
+        misarAiShowMsg('error', 'تعذر صياغة الطلب حالياً: ' + (e.message || 'خطأ غير معروف'));
+    } finally {
+        misarAiBusy = false;
+        misarAiSetBusy(false);
+    }
+}
+
+// تعبئة حقول النموذج الرسمية بنتيجة الذكاء الاصطناعي — العميل يراجع ويعدل بعد ذلك
+function applyMisarAiResult(parsed, rawText) {
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+    set('mtTitle', parsed.title || '');
+    set('mtBrief', parsed.brief || '');
+    const type = MISAR_TECH_PROJECT_TYPES[parsed.project_type] ? parsed.project_type : 'other';
+    const sel = document.getElementById('mtProjectType');
+    if (sel) sel.value = type;
+    const notesParts = [];
+    const missing = Array.isArray(parsed.missing_info) ? parsed.missing_info.filter(x => x && String(x).trim()).map(x => '- ' + String(x).trim()).join('\n') : (parsed.missing_info || '');
+    if (missing) notesParts.push('معلومات تحتاج توضيحًا:\n' + missing);
+    if (parsed.notes) notesParts.push(parsed.notes);
+    if (rawText) notesParts.push('النص الأصلي للعميل:\n' + rawText);
+    set('mtNotes', notesParts.join('\n\n'));
+    misarAiShowMsg('success', 'تم صياغة طلبك ✅ — راجع الحقول أدناه وعدّل ما تشاء قبل الإرسال.');
+    // تمرير العميل إلى حقول النموذج لمراجعتها
+    const titleEl = document.getElementById('mtTitle');
+    if (titleEl) { titleEl.focus(); titleEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+}
+
 // ---------- تصدير للنطاق العام ----------
 window.renderMisarTechServices = renderMisarTechServices;
 window.openMisarTechForm = openMisarTechForm;
@@ -352,3 +490,5 @@ window.closeMisarTechDetails = closeMisarTechDetails;
 window.saveMisarTechAdmin = saveMisarTechAdmin;
 window.goBackFromMisarTech = goBackFromMisarTech;
 window.submitPendingMisarTechRequest = submitPendingMisarTechRequest;
+window.clearMisarAiAssistantInput = clearMisarAiAssistantInput;
+window.misarAiRewriteRequest = misarAiRewriteRequest;

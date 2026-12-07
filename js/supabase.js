@@ -938,7 +938,7 @@ function extractErrorMessage(error) {
     if (rawCode === 'over_email_send_rate_limit' ||
         rawMessage.includes('rate limit') ||
         rawMessage.includes('too many requests')) {
-        return 'تم تجاوز حد المحاولات المسموح به مؤقتاً. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.';
+        return 'تم تجاوز حد المحاولات المسموح به مؤقتاً. يرجى الانتظار 60 ثانية ثم المحاولة مرة أخرى.';
     }
 
     // كود الخطأ
@@ -1355,6 +1355,10 @@ async function loadUserData() {
             }
         } else if (data) {
             appState.userData = data;
+            // فحص موافقة سياسة الخصوصية بعد اكتمال بيانات المستخدم
+            if (typeof misarCheckPolicyConsent === 'function') {
+                setTimeout(() => misarCheckPolicyConsent().catch(() => { }), 1500);
+            }
             // حفظ الدور المحمي محلياً — حتى لو فشل أي قراءة لاحقة لا تختفي اللوحة.
             writeCachedRole(data.account_type, data.status);
         } else {
@@ -2715,15 +2719,32 @@ async function updateClientStatus(userId, status) {
 }
 
 async function deleteClient(userId) {
-    const { data, error } = await supabaseClient
-        .from('user_data')
-        .update({ status: 'deleted', updated_at: new Date() })
-        .eq('id', userId)
-        .select()
-        .maybeSingle();
-    if (error) throw error;
-    await logActivity(appState.user.id, 'delete_client', { user_id: userId });
-    return data;
+    // ===== حذف حقيقي نهائي =====
+    // الحساب الحقيقي للعميل يعيش في auth.users (GoTrue) ولا يمكن حذفه
+    // بمفتاح anon — لذلك نستدعي Edge Function misar-delete-user التي
+    // تستخدم مفتاح الخدمة (service_role) وتتحقق من صلاحيات طالب الحذف.
+    const { data: sessionData } = await supabaseClient.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+    if (!accessToken) throw new Error('انتهت الجلسة، سجل الدخول مرة أخرى.');
+
+    const response = await fetch(`${SUPABASE_URL}/functions/v1/misar-delete-user`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${accessToken}`
+        },
+        body: JSON.stringify({ user_id: userId })
+    });
+
+    let result = {};
+    try { result = await response.json(); } catch (e) { /* تجاهل */ }
+
+    if (!response.ok || result.ok === false) {
+        throw new Error(result.message || 'تعذر حذف العميل نهائياً. حاول مرة أخرى.');
+    }
+
+    await logActivity(appState.user.id, 'delete_client', { user_id: userId, hard_delete: true });
+    return result;
 }
 
 // ----- البائعين -----
@@ -3432,7 +3453,12 @@ async function misarOtpSend() {
         showToast('تم إرسال رمز التحقق إلى بريدك.', 'success');
     } catch (err) {
         console.error('resetPasswordForEmail error:', err);
-        showToast(err.message || 'تعذّر إرسال الرمز. حاول لاحقاً.', 'error');
+        const msg = (err?.message || '').toLowerCase();
+        if ((err?.code || '').includes('rate_limit') || msg.includes('rate limit') || msg.includes('too many requests')) {
+            showToast('تم تجاوز حد إرسال الرموز مؤقتاً. انتظر 60 ثانية ثم اطلب رمزاً جديداً.', 'error');
+        } else {
+            showToast(extractErrorMessage(err) || 'تعذّر إرسال الرمز. حاول لاحقاً.', 'error');
+        }
     } finally {
         showLoading(false);
         btn.disabled = false;
@@ -3454,7 +3480,12 @@ async function misarOtpResend() {
         showToast('تم إرسال رمز جديد إلى بريدك.', 'success');
     } catch (err) {
         console.error('resend error:', err);
-        showToast(err.message || 'تعذّر إرسال الرمز. حاول لاحقاً.', 'error');
+        const msg = (err?.message || '').toLowerCase();
+        if ((err?.code || '').includes('rate_limit') || msg.includes('rate limit') || msg.includes('too many requests')) {
+            showToast('تم تجاوز حد إرسال الرموز مؤقتاً. انتظر 60 ثانية ثم اطلب رمزاً جديداً.', 'error');
+        } else {
+            showToast(extractErrorMessage(err) || 'تعذّر إرسال الرمز. حاول لاحقاً.', 'error');
+        }
     } finally {
         showLoading(false);
         btn.disabled = false;

@@ -802,6 +802,7 @@ body {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 15px;
+    align-items: start;
 }
 .category-card {
     background: var(--sand);
@@ -814,8 +815,9 @@ body {
     color: inherit;
     cursor: pointer;
     touch-action: manipulation;
+    will-change: transform;
 }
-.category-card:active { transform: scale(0.97); border-color: var(--blue-royal); }
+.category-card:active { transform: scale(0.97); border-color: var(--blue-royal); transition-duration: 0.12s; }
 .category-icon {
     width: 55px; height: 55px;
     border-radius: 16px;
@@ -2660,6 +2662,52 @@ body {
     background: linear-gradient(145deg, var(--blue-royal), var(--blue-dark));
     color: var(--gold);
     box-shadow: 0 6px 16px rgba(13,20,69,0.22);
+}
+
+/* MISAR AI — مساعد صياغة الطلبات (داخل النموذج) */
+#mtAiInlineBox {
+    border: 1px solid rgba(212,175,55,0.55);
+    background: linear-gradient(145deg, rgba(26,35,126,0.04), rgba(212,175,55,0.06));
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 14px;
+}
+#mtAiInlineBox .mt-ai-inline-heading {
+    font-weight: 800;
+    color: var(--blue-royal);
+    font-size: 0.95rem;
+    margin-bottom: 6px;
+}
+#mtAiInlineBox .mt-ai-inline-hint {
+    font-size: 0.82rem;
+    color: #667;
+    margin: 0 0 8px;
+    line-height: 1.6;
+}
+#mtAiInlineBox textarea {
+    width: 100%;
+    border: 1px solid rgba(26,35,126,0.25);
+    border-radius: 10px;
+    padding: 10px;
+    font: inherit;
+    resize: vertical;
+    background: #fff;
+}
+#mtAiInlineBox .mt-ai-actions-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+#mtAiInlineBox .mt-ai-actions-row .btn-sm {
+    flex: 1 1 auto;
+    min-width: 110px;
+    padding: 8px 12px;
+    font-size: 0.85rem;
+}
+#mtAiAssistantError {
+    font-size: 0.88rem;
+    font-weight: 600;
 }
 #misarTechScreen .mt-share-button {
     background: var(--sand);

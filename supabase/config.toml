@@ -15,7 +15,7 @@ additional_redirect_urls = [
 # إعدادات بريد الاستعادة
 [auth.email]
 enable_signup = true
-enable_confirmations = true
+enable_confirmations = false
 
 # قالب استعادة كلمة المرور — يعرض الرمز {{ .Token }} بدون رابط
 [auth.email.template.recovery]
