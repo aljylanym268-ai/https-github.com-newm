@@ -5,26 +5,44 @@
 
 const PRESENCE_CHANNEL = 'site-online-users';
 let presenceChannel = null;
+let presenceChannelKey = null;
 // إتاحته عالمياً لاستخدامه من admin-dashboard.js
 Object.defineProperty(window, 'presenceChannel', {
     get: () => presenceChannel
 });
 
 // ---------- 1) تتبع الزائر الحالي (Presence) ----------
-function initOnlineTracking() {
-    if (!window.supabaseClient) return;
-
+function buildPresenceIdentity() {
     const isAuthed = !!(appState.user && appState.user.id);
-    const identity = {
-        id: isAuthed ? appState.user.id : 'guest_' + getVisitorId(),
-        name: isAuthed ? (appState.userData?.full_name || appState.user.email || 'مستخدم') : 'زائر',
-        type: isAuthed ? (appState.userData?.account_type || 'client') : 'guest',
+    const ud = appState.userData || {};
+    const guestId = 'guest_' + getVisitorId();
+    return {
+        id: isAuthed ? appState.user.id : guestId,
+        name: isAuthed
+            ? (ud.name || ud.full_name || appState.user.user_metadata?.full_name || appState.user.email || 'مستخدم')
+            : 'زائر',
+        type: isAuthed ? (ud.account_type || 'client') : 'guest',
+        center: isAuthed ? String(ud.center || '').trim() : '',
+        governorate: isAuthed ? String(ud.governorate || '').trim() : '',
+        phone: isAuthed ? String(ud.phone || appState.user.user_metadata?.phone || '').trim() : '',
         page: location.pathname.split('/').pop() || 'index.html',
         since: Date.now()
     };
+}
 
+function initOnlineTracking() {
+    if (!window.supabaseClient) return;
+
+    // قناة واحدة فقط لكل صفحة (منع التكرار إذا أُعيد النداء بعد تسجيل الدخول)
+    if (presenceChannel) {
+        try { presenceChannel.track(buildPresenceIdentity()); } catch (e) { /* تجاهل */ }
+        return;
+    }
+
+    const initialIdentity = buildPresenceIdentity();
+    presenceChannelKey = initialIdentity.id;
     presenceChannel = supabaseClient.channel(PRESENCE_CHANNEL, {
-        config: { presence: { key: identity.id } }
+        config: { presence: { key: presenceChannelKey } }
     });
 
     presenceChannel
@@ -33,13 +51,33 @@ function initOnlineTracking() {
         .on('presence', { event: 'leave' }, () => updateOnlineBadge())
         .subscribe(async (status) => {
             if (status === 'SUBSCRIBED') {
-                await presenceChannel.track(identity);
+                await presenceChannel.track(buildPresenceIdentity());
             }
         });
 
     window.addEventListener('beforeunload', () => {
         if (presenceChannel) presenceChannel.untrack();
     });
+}
+
+// نُحدّث بيانات الاتصال بعد تحميل بيانات المستخدم (مركز/هاتف) بعد تسجيل الدخول
+function refreshOnlineTrackingIdentity() {
+    if (!window.supabaseClient) return;
+    const identity = buildPresenceIdentity();
+    // لو المستخدم دخل/خرج بعد إنشاء القناة، مفتاح القناة لازم يتغيّر — نعيد إنشاءها
+    if (presenceChannel && presenceChannelKey && presenceChannelKey !== identity.id) {
+        try { presenceChannel.untrack(); } catch (e) { /* تجاهل */ }
+        try { supabaseClient.removeChannel(presenceChannel); } catch (e) { /* تجاهل */ }
+        presenceChannel = null;
+        presenceChannelKey = null;
+        initOnlineTracking();
+        return;
+    }
+    if (!presenceChannel) { initOnlineTracking(); return; }
+    try {
+        if (presenceChannel.track) presenceChannel.track(identity);
+    } catch (e) { /* تجاهل */ }
+    updateOnlineBadge();
 }
 
 // معرّف زائر ثابت لكل متصفح (للضيوف)
@@ -66,20 +104,25 @@ function renderOnlineUsers(presenceState) {
     const tbody = document.getElementById('onlineUsersTableBody');
     if (tbody) {
         if (users.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">لا يوجد مستخدمون متصلون حالياً</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">لا يوجد مستخدمون متصلون حالياً</td></tr>';
         } else {
+            const esc = (v) => (typeof escapeHTML === 'function' ? escapeHTML(String(v ?? '')) : String(v ?? ''));
             tbody.innerHTML = users.map(u => {
                 const typeLabel = u.type === 'guest' ? '<span class="online-badge guest">ضيف</span>' :
                     u.type === 'founder' ? '<span class="online-badge founder">مؤسس</span>' :
                         u.type === 'seller' ? '<span class="online-badge seller">بائع</span>' :
                             u.type === 'delivery' ? '<span class="online-badge delivery">مندوب</span>' :
-                                '<span class="online-badge client">عميل</span>';
+                                u.type === 'general_manager' ? '<span class="online-badge gm">مدير عام</span>' :
+                                    '<span class="online-badge client">عميل</span>';
                 const mins = Math.floor((Date.now() - u.since) / 60000);
                 const dur = mins < 1 ? 'الآن' : mins < 60 ? `${mins} دقيقة` : `${Math.floor(mins / 60)} ساعة`;
+                const loc = [u.governorate, u.center].filter(Boolean).join(' - ') || '-';
                 return `<tr>
-                    <td>${u.name || 'زائر'}</td>
+                    <td>${esc(u.name || 'زائر')}</td>
                     <td>${typeLabel}</td>
-                    <td>${u.page || '-'}</td>
+                    <td>${esc(loc)}</td>
+                    <td dir="ltr">${esc(u.phone || '-')}</td>
+                    <td>${esc(u.page || '-')}</td>
                     <td>${dur}</td>
                 </tr>`;
             }).join('');
@@ -92,68 +135,69 @@ function updateOnlineBadge() {
     renderOnlineUsers(presenceChannel.presenceState());
 }
 
-// ---------- 3) عدّاد الزوار الإجمالي (app_settings) ----------
+// ---------- 3) عدّاد الزوار (app_settings عبر دالة misar-visit-counter) ----------
+// ملاحظة: RLS في قاعدة البيانات تمنع الزوار (anon) من الكتابة في app_settings
+// (fix_security_critical_rls.sql) — لذلك التسجيل والتصفير يمرّان عبر Edge Function
+// بمفتاح service role. القراءة تظل مباشرة (مسموحة للجميع).
+
+function visitsFunctionUrl() {
+    return `${SUPABASE_URL}/functions/v1/misar-visit-counter`;
+}
+
+async function callVisitCounter(action, extraHeaders) {
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, extraHeaders || {});
+    if (session && session.access_token) headers['Authorization'] = 'Bearer ' + session.access_token;
+    const res = await fetch(visitsFunctionUrl(), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ action })
+    });
+    let payload = {};
+    try { payload = await res.json(); } catch (e) { payload = {}; }
+    if (!res.ok) throw new Error(payload.error || ('HTTP ' + res.status));
+    return payload;
+}
+
 async function trackSiteVisit() {
     try {
         if (sessionStorage.getItem('misar_counted')) return;
         sessionStorage.setItem('misar_counted', '1');
-
-        const { data: cur } = await supabaseClient
-            .from('app_settings')
-            .select('setting_value')
-            .eq('setting_key', 'total_visits')
-            .maybeSingle();
-
-        const next = ((cur && Number(cur.setting_value)) || 0) + 1;
-        await supabaseClient.from('app_settings').upsert({
-            setting_key: 'total_visits',
-            setting_value: String(next),
-            updated_at: new Date()
-        });
+        await callVisitCounter('visit');
+        await loadVisitsCounters();
     } catch (err) {
-        console.warn('تعذر تسجيل الزيارة (قد يكون جدول app_settings غير متاح):', err.message);
+        console.warn('تعذر تسجيل الزيارة:', err.message);
     }
 }
 
 async function loadTotalVisits() {
-    try {
-        const { data } = await supabaseClient
-            .from('app_settings')
-            .select('setting_value')
-            .eq('setting_key', 'total_visits')
-            .maybeSingle();
-        ['totalVisitsCount', 'totalVisitsCount2'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.textContent = (data && Number(data.setting_value)) || 0;
-        });
-    } catch (err) { /* تجاهل */ }
+    await loadVisitsCounters();
 }
 
 // ---------- 4) عدّاد زيارات اليوم ----------
 function todayKey() {
-    return new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+    // بتوقيت مصر (UTC+2) — يطابق misar-visit-counter
+    try {
+        return new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+    } catch (e) {
+        return new Date().toISOString().slice(0, 10);
+    }
 }
 
+// إرسال الزيارة (كانت قديماً trackDailyVisit — نُبقي الاسم للتوافق مع index.html)
 async function trackDailyVisit() {
+    await trackSiteVisit();
+}
+
+function parseDailyVisits(value) {
     try {
-        const { data: cur } = await supabaseClient
-            .from('app_settings')
-            .select('setting_value')
-            .eq('setting_key', 'daily_visits')
-            .maybeSingle();
-
-        let info = {};
-        try { info = JSON.parse(cur?.setting_value || '{}'); } catch (e) { info = {}; }
-        if (info.date !== todayKey()) info = { date: todayKey(), count: 0 };
-        info.count = (info.count || 0) + 1;
-
-        await supabaseClient.from('app_settings').upsert({
-            setting_key: 'daily_visits',
-            setting_value: JSON.stringify(info),
-            updated_at: new Date()
-        });
-    } catch (err) {
-        console.warn('تعذر تسجيل زيارة اليوم:', err.message);
+        const info = typeof value === 'string' ? JSON.parse(value || '{}') : (value || {});
+        return {
+            date: String(info.date || ''),
+            count: Math.max(0, Number(info.count) || 0)
+        };
+    } catch (e) {
+        return { date: '', count: 0 };
     }
 }
 
@@ -167,12 +211,10 @@ async function loadVisitsCounters() {
 
         let total = 0, daily = 0;
         (data || []).forEach(row => {
-            if (row.setting_key === 'total_visits') total = Number(row.setting_value) || 0;
+            if (row.setting_key === 'total_visits') total = Math.max(0, Number(row.setting_value) || 0);
             if (row.setting_key === 'daily_visits') {
-                try {
-                    const info = JSON.parse(row.setting_value || '{}');
-                    daily = info.date === todayKey() ? (info.count || 0) : 0;
-                } catch (e) { daily = 0; }
+                const info = parseDailyVisits(row.setting_value);
+                daily = info.date === todayKey() ? info.count : 0;
             }
         });
 
@@ -195,20 +237,13 @@ function refreshOnlineVisits() {
 async function resetVisitsCounters() {
     if (!confirm('هل تريد فعلاً تصفير عدّادات الزيارات (الإجمالي + اليومي)؟')) return;
     try {
-        await supabaseClient.from('app_settings').upsert([
-            { setting_key: 'total_visits', setting_value: '0', updated_at: new Date() },
-            { setting_key: 'daily_visits', setting_value: JSON.stringify({ date: todayKey(), count: 0 }), updated_at: new Date() }
-        ]);
+        await callVisitCounter('reset');
         await loadVisitsCounters();
         alert('تم تصفير العدّادات بنجاح');
     } catch (err) {
         console.error('خطأ في تصفير العدّادات:', err);
         alert('تعذر تصفير العدّادات: ' + err.message);
     }
-}
-
-async function loadTotalVisits() {
-    await loadVisitsCounters();
 }
 
 // ---------- 5) تهيئة لوحة المؤسس (تحديث لحظي) ----------
@@ -226,6 +261,7 @@ function initFounderOnlineTab() {
 }
 
 window.initOnlineTracking = initOnlineTracking;
+window.refreshOnlineTrackingIdentity = refreshOnlineTrackingIdentity;
 window.initFounderOnlineTab = initFounderOnlineTab;
 window.loadTotalVisits = loadTotalVisits;
 window.loadVisitsCounters = loadVisitsCounters;

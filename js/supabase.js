@@ -167,6 +167,16 @@ const appState = {
             icon: "fas fa-mug-hot",
             status: "coming_soon",
             features: ['حجز مسبق', 'قوائم محدثة', 'تقييمات الزوار']
+        },
+        {
+            id: 'misar-rent',
+            name: "MISAR RENT",
+            description: "ابحث عن سكنك أو اعرض عقارك للإيجار في جميع محافظات مصر.",
+            price: "الإيجارات فقط",
+            icon: "fas fa-building",
+            status: "available",
+            link: "misarRentScreen",
+            features: ['إيجارات موثوقة', 'جميع المحافظات', 'بدون عمولة']
         }
     ],
     seller: { products: [], orders: [], currentTab: 'products', filterCategory: 'all', filterOrderStatus: 'all', chart: null },
@@ -2258,6 +2268,12 @@ function showScreen(screenId) {
     if (screen) {
         screen.classList.remove('hidden');
         screen.classList.add('active');
+        // حارس: لو الشاشة متداخلة داخل شاشة أخرى مخفية فلن تُرسم (صفحة بيضاء)
+        let parent = screen.parentElement;
+        while (parent && parent.classList && parent.classList.contains('screen')) {
+            parent.classList.remove('hidden');
+            parent = parent.parentElement;
+        }
         appState.previousScreen = appState.currentScreen;
         appState.currentScreen = screenId;
         const backBtn = document.querySelector('.back-btn');
@@ -2304,6 +2320,13 @@ function showScreen(screenId) {
     }
     if (screenId === 'misarTechScreen' && typeof renderMisarTechServices === 'function') {
         renderMisarTechServices();
+    }
+    if (screenId === 'misarRentScreen') {
+        if (typeof initMisarRentScreen === 'function') initMisarRentScreen();
+        else {
+            if (typeof renderMisarRentCategories === 'function') renderMisarRentCategories();
+            if (typeof renderMisarRentProperties === 'function') renderMisarRentProperties();
+        }
     }
     if ((screenId === 'sellerDashboardScreen' || screenId === 'deliveryDashboardScreen' ||
         screenId === 'profileScreen') &&

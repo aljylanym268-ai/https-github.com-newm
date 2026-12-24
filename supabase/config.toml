@@ -54,6 +54,14 @@ enabled = true
 verify_jwt = true
 entrypoint = "./functions/misar-push-order/index.ts"
 
+[functions.misar-visit-counter]
+# عدّاد الزيارات (زيارات اليوم + الإجمالي).
+# verify_jwt = false لأن الزوار غير المسجلين (anon) يحملون رمز anon فقط،
+# والدالة تتحقق من هوية المؤسس بنفسها عند action=reset.
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/misar-visit-counter/index.ts"
+
 [functions.misar-daily-report]
 enabled = true
 # This scheduled endpoint authenticates every request with the required x-cron-secret header.

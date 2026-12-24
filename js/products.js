@@ -868,7 +868,7 @@ function loadServices() {
                     showScreen(s.link);
                 }
             });
-            buttonHtml = `<button type="button" class="book-service-btn"><i class="fas fa-arrow-left"></i> ${s.link === 'misarTechScreen' ? 'اطلب مشروعك' : 'اكتشف القسم'}</button>`;
+            buttonHtml = `<button type="button" class="book-service-btn"><i class="fas fa-arrow-left"></i> ${s.link === 'misarTechScreen' ? 'اطلب مشروعك' : s.link === 'misarRentScreen' ? 'تصفح العقارات' : 'اكتشف القسم'}</button>`;
         } else {
             card.style.cursor = 'pointer';
             card.setAttribute('role', 'button');
@@ -883,9 +883,12 @@ function loadServices() {
             });
         }
 
+        const isMisarRent = s.link === 'misarRentScreen' || s.id === 'misar-rent';
         const serviceTitle = isMisarTech(s)
             ? '<span class="service-brand-name" dir="ltr">MISAR TECH</span><span class="service-brand-description">البرمجة والحلول الرقمية</span>'
-            : escapeHTML(s.name);
+            : isMisarRent
+                ? '<span class="service-brand-name" dir="ltr">MISAR RENT</span><span class="service-brand-description">العقارات والإيجارات</span>'
+                : escapeHTML(s.name);
         card.innerHTML = `
             <div class="service-card-inner">
                 <div class="service-header">

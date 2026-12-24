@@ -326,6 +326,7 @@
                 <div class="header-actions"></div>
             </div>
         </div>
+
         <div class="products-section">
             <div class="section-title" style="display:flex;align-items:center;gap:10px;">
                 <i class="fas fa-code" style="color:#1a237e;"></i> البرمجة والحلول الرقمية
@@ -423,6 +424,276 @@
             </div>
             </div>
         </div>
+
+    <!-- ========== شاشة MISAR RENT ========== -->
+    <div class="screen hidden" id="misarRentScreen">
+        <div class="app-header mr-header">
+            <div class="header-content">
+                <div class="header-left">
+                    <button class="back-btn active" onclick="goBackFromMisarRent()"><i class="fas fa-arrow-right"></i></button>
+                    <div class="mr-brand-mark"><i class="fas fa-building"></i></div>
+                    <div class="header-title">MISAR RENT</div>
+                </div>
+                <div class="header-actions">
+                    <button class="mr-icon-btn" onclick="showMisarRentFavorites()" aria-label="المفضلة"><i class="far fa-heart"></i></button>
+                </div>
+            </div>
+        </div>
+
+        <div class="mr-page">
+            <!-- تبويبات داخل القسم -->
+            <div class="mr-tabs-wrap">
+                <div class="mr-tabs">
+                    <button type="button" class="mr-tab active" data-tab="browse" onclick="mrSwitchTab('browse')"><i class="fas fa-search"></i> تصفح العقارات</button>
+                    <button type="button" class="mr-tab" data-tab="myListings" onclick="mrSwitchTab('myListings')"><i class="fas fa-house-chimney-user"></i> إعلاناتي</button>
+                    <button type="button" class="mr-tab" data-tab="inbox" onclick="mrSwitchTab('inbox')"><i class="fas fa-calendar-check"></i> طلبات المعاينة</button>
+                    <button type="button" class="mr-tab" id="mrAdminTabBtn" data-tab="admin" onclick="mrSwitchTab('admin')" style="display:none;"><i class="fas fa-shield-halved"></i> الإدارة</button>
+                </div>
+            </div>
+
+            <div class="mr-tab-panel" id="mrTab-browse">
+            <section class="mr-hero">
+                <div class="mr-brand-logo"><i class="fas fa-building"></i> <span dir="ltr">MISAR RENT</span></div>
+                <div class="mr-hero-badge"><i class="fas fa-map-marker-alt"></i> عقارات للإيجار في جميع محافظات مصر</div>
+                <h1>اعثر على سكنك المثالي</h1>
+                <p>شقق، سكن عائلي، محلات ومكاتب للإيجار، في مكان واحد آمن ومنظم.</p>
+                <div class="mr-search-box">
+                    <div class="mr-search-field mr-search-wide">
+                        <i class="fas fa-search"></i>
+                        <input id="mrSearchQuery" type="search" placeholder="ابحث بالمنطقة أو اسم العقار">
+                    </div>
+                    <div class="mr-search-select">
+                        <i class="fas fa-location-dot"></i>
+                        <select id="mrGovernorate" aria-label="المحافظة">
+                            <option value="">كل المحافظات</option>
+                        </select>
+                    </div>
+                    <div class="mr-search-select">
+                        <i class="fas fa-map-pin"></i>
+                        <select id="mrCenterFilter" aria-label="المركز / المدينة">
+                            <option value="">كل المراكز</option>
+                        </select>
+                    </div>
+                    <button class="mr-search-button" type="button" onclick="filterMisarRentProperties()">
+                        <i class="fas fa-search"></i> بحث
+                    </button>
+                </div>
+                <div class="mr-hero-actions">
+                    <button type="button" class="mr-primary-action" onclick="openMisarRentAddProperty()"><i class="fas fa-plus-circle"></i> اعرض عقارك مجانًا</button>
+                    <button type="button" class="mr-secondary-action" onclick="openMisarRentHousingRequest()"><i class="fas fa-clipboard-list"></i> اطلب سكن</button>
+                </div>
+            </section>
+
+            <section class="mr-section">
+                <div class="mr-section-heading">
+                    <div><span>استكشف حسب احتياجك</span><h2>تصنيفات العقارات</h2></div>
+                </div>
+                <div class="mr-category-grid" id="mrCategoryGrid"></div>
+            </section>
+
+            <section class="mr-section mr-hidden" id="mrFeaturedSection">
+                <div class="mr-section-heading">
+                    <div><span>اختيارات الإدارة</span><h2>العقارات المميزة</h2></div>
+                </div>
+                <div class="mr-properties-grid" id="mrFeaturedGrid"></div>
+            </section>
+
+            <section class="mr-section" id="mrPropertiesSection">
+                <div class="mr-section-heading mr-section-heading-row">
+                    <div><span>أحدث الفرص المتاحة</span><h2>العقارات المضافة حديثًا</h2></div>
+                    <button type="button" class="mr-link-button" onclick="toggleMisarRentFilters()">تصفية متقدمة <i class="fas fa-sliders-h"></i></button>
+                </div>
+
+                <div class="mr-filters" id="mrFilters">
+                    <select id="mrTypeFilter" aria-label="نوع العقار" onchange="filterMisarRentProperties()">
+                        <option value="">كل الأنواع</option>
+                    </select>
+                    <select id="mrRentFilter" aria-label="نوع الإيجار" onchange="filterMisarRentProperties()">
+                        <option value="">كل نوع الإيجار</option><option value="monthly">شهري</option><option value="daily">يومي</option><option value="yearly">سنوي</option>
+                    </select>
+                    <select id="mrRoomsFilter" aria-label="عدد الغرف" onchange="filterMisarRentProperties()">
+                        <option value="">أي عدد غرف</option><option value="1">غرفة واحدة</option><option value="2">غرفتان</option>
+                        <option value="3">3 غرف</option><option value="4">4 غرف فأكثر</option>
+                    </select>
+                    <select id="mrFurnishedFilter" aria-label="التأثيث" onchange="filterMisarRentProperties()">
+                        <option value="">مفروش أو غير مفروش</option><option value="furnished">مفروش</option><option value="semi">نصف مفروش</option><option value="unfurnished">غير مفروش</option>
+                    </select>
+                    <select id="mrAdvertiserFilter" aria-label="نوع المعلن" onchange="filterMisarRentProperties()">
+                        <option value="">كل المعلنين</option><option value="owner">مالك</option><option value="broker">سمسار</option><option value="office">مكتب عقاري</option>
+                    </select>
+                    <input id="mrAreaFilter" type="text" placeholder="المنطقة" oninput="filterMisarRentProperties()">
+                    <input id="mrMinSize" type="number" min="0" placeholder="أقل مساحة (م²)" oninput="filterMisarRentProperties()">
+                    <input id="mrMinPrice" type="number" min="0" placeholder="السعر الأدنى" oninput="filterMisarRentProperties()">
+                    <input id="mrMaxPrice" type="number" min="0" placeholder="السعر الأعلى" oninput="filterMisarRentProperties()">
+                </div>
+                <div class="mr-results-count" id="mrResultsCount"></div>
+                <div class="mr-properties-grid" id="mrPropertiesGrid"></div>
+            </section>
+
+            <section class="mr-how-it-works">
+                <div class="mr-section-heading"><div><span>خطوات سهلة وآمنة</span><h2>كيف تستخدم MISAR RENT؟</h2></div></div>
+                <div class="mr-steps">
+                    <div><span>1</span><i class="fas fa-sliders-h"></i><h3>ابحث وفلتر</h3><p>اختر المحافظة والنوع والسعر والميزانية.</p></div>
+                    <div><span>2</span><i class="fas fa-eye"></i><h3>قارن العقارات</h3><p>راجع الصور والمكان والمميزات بوضوح.</p></div>
+                    <div><span>3</span><i class="fas fa-calendar-check"></i><h3>اطلب المعاينة</h3><p>تواصل مع المعلن وحدد موعدًا مناسبًا.</p></div>
+                </div>
+            </section>
+            </div><!-- /mrTab-browse -->
+
+            <div class="mr-tab-panel mr-hidden" id="mrTab-myListings">
+                <div class="mr-panel-head">
+                    <h2><i class="fas fa-house-chimney-user"></i> إعلاناتي</h2>
+                    <button type="button" class="mr-primary-action" onclick="openMisarRentAddProperty()"><i class="fas fa-plus-circle"></i> اعرض عقارك مجانًا</button>
+                </div>
+                <div id="mrMyListingsBody"></div>
+            </div>
+
+            <div class="mr-tab-panel mr-hidden" id="mrTab-inbox">
+                <div class="mr-panel-head"><h2><i class="fas fa-calendar-check"></i> طلبات المعاينة</h2></div>
+                <div id="mrInboxBody"></div>
+            </div>
+
+            <div class="mr-tab-panel mr-hidden" id="mrTab-admin">
+                <div class="mr-panel-head"><h2><i class="fas fa-shield-halved"></i> لوحة إدارة MISAR RENT</h2></div>
+                <div id="mrAdminBody"></div>
+            </div>
+        </div>
+
+        <div class="modal mr-modal" id="mrPropertyModal" onclick="if(event.target===this) closeMisarRentProperty()">
+            <div class="modal-content mr-property-detail" id="mrPropertyDetail"></div>
+        </div>
+
+        <div class="modal mr-modal" id="mrAddPropertyModal" onclick="if(event.target===this) closeMisarRentAddProperty()">
+            <div class="modal-content mr-form-card">
+                <div class="mr-form-heading">
+                    <h3><i class="fas fa-house-circle-check"></i> اعرض عقارك للإيجار</h3>
+                    <button type="button" onclick="closeMisarRentAddProperty()" aria-label="إغلاق"><i class="fas fa-times"></i></button>
+                </div>
+                <form id="mrAddPropertyForm" onsubmit="submitMisarRentAddProperty(event)">
+                    <div class="mr-form-subtitle"><i class="fas fa-user"></i> بيانات المعلن</div>
+                    <div class="mr-form-grid">
+                        <label>الاسم<input name="advertiser_name" required placeholder="اسم المعلن"></label>
+                        <label>نوع المعلن
+                            <select name="advertiser_type" required>
+                                <option value="owner">مالك</option>
+                                <option value="broker">سمسار</option>
+                                <option value="office">مكتب عقاري</option>
+                            </select>
+                        </label>
+                        <label>رقم الهاتف<input name="advertiser_phone" type="tel" required placeholder="01xxxxxxxxx"></label>
+                        <label>واتساب (اختياري)<input name="advertiser_whatsapp" type="tel" placeholder="01xxxxxxxxx"></label>
+                    </div>
+                    <label class="mr-check-field"><input type="checkbox" name="show_phone_consent"> <span>أوافق على نشر رقم الهاتف في الإعلان (بدونه يتم التواصل عبر المنصة فقط)</span></label>
+
+                    <div class="mr-form-subtitle"><i class="fas fa-house"></i> بيانات العقار</div>
+                    <div class="mr-form-grid">
+                        <label>عنوان الإعلان<input name="title" required placeholder="مثال: شقة عائلية بمدينة نصر"></label>
+                        <label>نوع العقار<select name="property_type" required><option value="">اختر النوع</option></select></label>
+                        <label>المحافظة<select name="governorate" required><option value="">اختر المحافظة</option></select></label>
+                        <label>المركز / المدينة<select name="center"><option value="">اختر المركز</option></select></label>
+                        <label>المنطقة بالتفصيل<input name="area" required placeholder="الحي / الشارع"></label>
+                        <label>المساحة (م²)<input name="size_m2" type="number" min="1" required></label>
+                        <label>عدد الغرف<input name="rooms" type="number" min="0"></label>
+                        <label>عدد الحمامات<input name="bathrooms" type="number" min="0"></label>
+                        <label>التأثيث
+                            <select name="furnished">
+                                <option value="unfurnished">غير مفروش</option>
+                                <option value="semi">نصف مفروش</option>
+                                <option value="furnished">مفروش</option>
+                            </select>
+                        </label>
+                        <label>قيمة الإيجار (ج.م)<input name="price" type="number" min="1" required placeholder="جنيه"></label>
+                        <label>نوع الإيجار
+                            <select name="rent_type">
+                                <option value="monthly">شهري</option>
+                                <option value="daily">يومي</option>
+                                <option value="yearly">سنوي</option>
+                            </select>
+                        </label>
+                        <label>مدة الإيجار<input name="rent_duration" placeholder="مثال: سنة / 6 أشهر"></label>
+                        <label>تاريخ إتاحة العقار<input name="available_from" type="date"></label>
+                    </div>
+                    <label class="mr-full-field">وصف العقار<textarea name="description" rows="4" placeholder="اكتب وصفًا واضحًا للمكان والمميزات"></textarea></label>
+                    <label class="mr-full-field">المميزات والخدمات المتاحة (افصل بفواصل)<input name="amenities" placeholder="مثال: مصعد، كهرباء، مياه، جراج"></label>
+                    <label class="mr-full-field mr-file-label">صور العقار (حتى 8 صور — اختر صور من العقار نفسه)
+                        <input type="file" accept="image/*" multiple onchange="mrHandleImageSelect(event)">
+                    </label>
+                    <div class="mr-image-preview" id="mrImagePreview"></div>
+                    <div class="mr-form-note"><i class="fas fa-shield-alt"></i> يُراجع الإعلان من إدارة MISAR RENT قبل النشر. يُمنع نشر صور غير خاصة بالعقار أو مضللة.</div>
+                    <button type="submit" class="mr-form-submit"><i class="fas fa-paper-plane"></i> إرسال للمراجعة</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="modal mr-modal" id="mrHousingRequestModal" onclick="if(event.target===this) closeMisarRentHousingRequest()">
+            <div class="modal-content mr-form-card">
+                <div class="mr-form-heading">
+                    <h3><i class="fas fa-clipboard-list"></i> اطلب سكنًا مناسبًا</h3>
+                    <button type="button" onclick="closeMisarRentHousingRequest()" aria-label="إغلاق"><i class="fas fa-times"></i></button>
+                </div>
+                <form id="mrHousingRequestForm" onsubmit="submitMisarRentHousingRequest(event)">
+                    <div class="mr-form-grid">
+                        <label>الاسم<input name="requester_name" required placeholder="اسمك"></label>
+                        <label>رقم الهاتف<input name="requester_phone" type="tel" required placeholder="01xxxxxxxxx"></label>
+                        <label>المحافظة<select name="governorate" id="mrHousingGov" required><option value="">اختر المحافظة</option></select></label>
+                        <label>المركز / المدينة<select name="center" id="mrHousingCenter"><option value="">اختر المركز</option></select></label>
+                        <label>المنطقة بالتفصيل<input name="area" placeholder="الحي / الشارع"></label>
+                        <label>نوع السكن<select name="housing_type" required><option value="">اختر النوع</option><option value="student">سكن الطلاب</option><option value="newlywed">شقق المقبلين على الزواج</option><option value="family">السكن العائلي</option><option value="furnished">شقق مفروشة</option><option value="daily">إيجار يومي / مؤقت</option><option value="shop">محل تجاري</option><option value="office">مكتب إداري</option><option value="warehouse">مخزن</option><option value="clinic">عيادة / مقر</option></select></label>
+                        <label>الميزانية (ج.م)<input name="budget" type="number" min="1" placeholder="الميزانية"></label>
+                        <label>عدد الغرف<input name="rooms" type="number" min="0"></label>
+                        <label>التأثيث<select name="furnished"><option value="any">لا يهم</option><option value="furnished">مفروش</option><option value="semi">نصف مفروش</option><option value="unfurnished">غير مفروش</option></select></label>
+                        <label>تاريخ الاحتياج<input name="needed_at" type="date"></label>
+                        <label>مدة الإيجار<input name="rent_duration" placeholder="مثال: سنة"></label>
+                    </div>
+                    <label class="mr-full-field">تفاصيل إضافية<textarea name="details" rows="4" placeholder="المميزات أو المواعيد أو أي متطلبات خاصة"></textarea></label>
+                    <div class="mr-form-note"><i class="fas fa-lock"></i> بيانات التواصل الشخصية محمية ولا تظهر للعامة؛ تُستخدم فقط من إدارة المنصة والمعلنين الموثوقين للتواصل معك.</div>
+                    <button type="submit" class="mr-form-submit"><i class="fas fa-paper-plane"></i> إرسال طلب السكن</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="modal mr-modal" id="mrInspectionModal" onclick="if(event.target===this) closeMisarRentInspection()">
+            <div class="modal-content mr-form-card">
+                <div class="mr-form-heading">
+                    <h3><i class="fas fa-calendar-check"></i> طلب معاينة العقار</h3>
+                    <button type="button" onclick="closeMisarRentInspection()" aria-label="إغلاق"><i class="fas fa-times"></i></button>
+                </div>
+                <form id="mrInspectionForm" onsubmit="submitMisarRentInspection(event)">
+                    <div class="mr-form-grid">
+                        <label>الاسم<input id="mriName" required></label>
+                        <label>رقم الهاتف<input id="mriPhone" type="tel" required></label>
+                        <label>الموعد المقترح<input id="mriDate" type="datetime-local" required></label>
+                    </div>
+                    <label class="mr-full-field">رسالة للمعلن (اختياري)<textarea id="mriMessage" rows="3"></textarea></label>
+                    <button type="submit" class="mr-form-submit"><i class="fas fa-paper-plane"></i> إرسال طلب المعاينة</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="modal mr-modal" id="mrReportModal" onclick="if(event.target===this) closeMisarRentReport()">
+            <div class="modal-content mr-form-card">
+                <div class="mr-form-heading">
+                    <h3><i class="fas fa-flag"></i> الإبلاغ عن إعلان</h3>
+                    <button type="button" onclick="closeMisarRentReport()" aria-label="إغلاق"><i class="fas fa-times"></i></button>
+                </div>
+                <form id="mrReportForm" onsubmit="submitMisarRentReport(event)">
+                    <label class="mr-full-field">سبب البلاغ
+                        <select id="mrrReason" required>
+                            <option value="">اختر السبب</option>
+                            <option value="إعلان وهمي">إعلان وهمي</option>
+                            <option value="صور مضللة">صور مضللة</option>
+                            <option value="سعر غير صحيح">سعر غير صحيح</option>
+                            <option value="عقار مؤجر بالفعل">عقار مؤجر بالفعل</option>
+                            <option value="محتوى مخالف">محتوى مخالف</option>
+                            <option value="أخرى">أخرى</option>
+                        </select>
+                    </label>
+                    <label class="mr-full-field">تفاصيل (اختياري)<textarea id="mrrDetails" rows="3"></textarea></label>
+                    <button type="submit" class="mr-form-submit"><i class="fas fa-paper-plane"></i> إرسال البلاغ</button>
+                </form>
+            </div>
+        </div>
+    </div>
 
     <!-- ========== شاشة المتجر ========== -->
     <div class="screen hidden" id="marketScreen">
@@ -1182,9 +1453,9 @@
                 <div class="founder-card">
                     <h4><i class="fas fa-users"></i> قائمة المتصلين أون لاين (تحديث لحظي)</h4>
                     <table class="founder-table" id="onlineUsersTable">
-                        <thead><tr><th>الاسم</th><th>نوع الحساب</th><th>الصفحة</th><th>مدة الاتصال</th></tr></thead>
+                        <thead><tr><th>الاسم</th><th>نوع الحساب</th><th>المحافظة / المركز</th><th>رقم التليفون</th><th>الصفحة</th><th>مدة الاتصال</th></tr></thead>
                         <tbody id="onlineUsersTableBody">
-                            <tr><td colspan="4" style="text-align:center;">جاري التحميل...</td></tr>
+                            <tr><td colspan="6" style="text-align:center;">جاري التحميل...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -2072,6 +2343,7 @@
     <script src="js/online-users.js"></script>
     <script src="js/misar-ai.js"></script>
     <script src="js/misar-tech.js"></script>
+    <script src="js/misar-rent.js"></script>
     <script src="js/admin-dashboard.js"></script>
 <script src="js/admin-banners.js"></script>
 <script src="js/admin-locations.js"></script>
@@ -2139,8 +2411,7 @@ if (session) {
 
         // 3.1 تتبع المتصلين أون لاين + عدّاد الزوار
         try {
-            trackSiteVisit();
-            if (typeof trackDailyVisit === 'function') trackDailyVisit();
+            if (typeof trackSiteVisit === 'function') trackSiteVisit();
             initOnlineTracking();
         } catch (e) { console.warn('online tracking error:', e); }
 
@@ -2335,6 +2606,7 @@ if (session) {
                     user_metadata: session.user.user_metadata
                 };
                 await loadUserData();
+                if (typeof refreshOnlineTrackingIdentity === 'function') refreshOnlineTrackingIdentity();
                 if (typeof misarPushSyncCurrentSubscription === 'function') {
                     misarPushSyncCurrentSubscription();
                 }
@@ -2342,6 +2614,7 @@ if (session) {
                 const appliedType = await applyPendingAccountType();
                 if (appliedType) {
                     await loadUserData();
+                    if (typeof refreshOnlineTrackingIdentity === 'function') refreshOnlineTrackingIdentity();
                 }
                 toggleLoginMenu(true);
                 const accountType = appState.userData?.account_type || 'client';
@@ -2386,6 +2659,8 @@ if (session) {
                     await updateCartBadgeFromDB();
                     showScreen('homeScreen');
                     showToast('تم تسجيل الخروج', 'info');
+                    // المستخدم خرج: نعيد تسجيله كزائر في قائمة المتصلين (يختفي الاسم/الهاتف)
+                    if (typeof refreshOnlineTrackingIdentity === 'function') refreshOnlineTrackingIdentity();
                     try { localStorage.removeItem('misarSessionBackup'); } catch (e) { /* تجاهل */ }
                     return;
                 }
