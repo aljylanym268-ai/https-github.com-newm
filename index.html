@@ -1231,6 +1231,17 @@
 
             <!-- تبويب العقارات -->
             <div id="tab-properties" class="founder-tab-panel">
+                <!-- غلق/فتح قسم MISAR RENT (العقارات والإيجارات) -->
+                <div class="founder-dashboard-card" style="margin-bottom:14px;">
+                    <div class="founder-dashboard-title"><i class="fas fa-building"></i> MISAR RENT — العقارات والإيجارات</div>
+                    <div class="toggle-switch">
+                        <span><i class="fas fa-lock"></i> القسم <strong id="misarRentStatusLabel">متاح الآن</strong> — لما تغلقه محدش يقدر يخش عليه</span>
+                        <label class="switch"><input type="checkbox" id="toggleMisarRentClosed" checked onchange="toggleMisarRentClosed(!this.checked)"><span class="slider"></span></label>
+                    </div>
+                    <div style="margin-top:10px; text-align:center;">
+                        <button type="button" class="refresh-stats-btn" id="toggleMisarRentBtn" onclick="toggleMisarRentClosed()" style="background:#c62828; color:#fff;"><i class="fas fa-lock"></i> غلق MISAR RENT</button>
+                    </div>
+                </div>
                 <div class="founder-toolbar">
                     <div class="search-box"><i class="fas fa-search"></i><input type="text" id="propertySearchInput" placeholder="ابحث باسم العقار، المالك، المدينة..." oninput="filterProperties()"></div>
                     <button class="filter-btn" onclick="filterPropertiesByStatus('all')">الكل</button>
@@ -1238,6 +1249,7 @@
                     <button class="filter-btn" onclick="filterPropertiesByStatus('reserved')">محجوز</button>
                     <button class="filter-btn" onclick="filterPropertiesByStatus('sold')">مباع</button>
                     <button class="filter-btn" onclick="filterPropertiesByStatus('hidden')">مخفي</button>
+                    <button class="filter-btn" id="toggleHideAllPropertiesBtn" onclick="toggleHideAllProperties()" title="إخفاء كل العقارات من المتجر/الصفحة الرئيسية للزوار" style="background:#b71c1c; color:#fff;"><i class="fas fa-eye-slash"></i> إخفاء العقارات</button>
                 </div>
                 <div id="propertiesTableWrapper">
                     <table class="founder-table" id="propertiesTable">

@@ -2215,7 +2215,22 @@ function setupRealtimeSubscriptions() {
 // ============================================================
 // التنقل بين الشاشات
 // ============================================================
-function showScreen(screenId) {
+function showScreen(screenId, opts) {
+    const skipRentGuard = !!(opts && opts.__skipRentGuard);
+    // حارس قسم MISAR RENT: لو المؤسس غلقه ⇒ ممنوع الدخول لأي حد
+    if (screenId === 'misarRentScreen' && !skipRentGuard) {
+        if (typeof isMisarRentClosed === 'function') {
+            isMisarRentClosed().then(closed => {
+                if (closed) {
+                    showToast('قسم MISAR RENT غير متاح حاليًا', 'error');
+                    showScreen('servicesScreen');
+                    return;
+                }
+                showScreen('misarRentScreen', { __skipRentGuard: true });
+            });
+            return;
+        }
+    }
     if (screenId === 'sellerDashboardScreen') {
         if (!appState.user || appState.userData.account_type !== 'seller') {
             showToast('هذه الصفحة مخصصة للبائعين فقط', 'error');
@@ -2316,12 +2331,14 @@ function showScreen(screenId) {
     }
     if (screenId === 'editProfileScreen' && appState.user) updateProfileLocation();
     if (screenId === 'servicesScreen') {
-        if (typeof loadServices === 'function') loadServices();
+        if (typeof loadServicesStateThenRender === 'function') loadServicesStateThenRender();
+        else if (typeof loadServices === 'function') loadServices();
     }
     if (screenId === 'misarTechScreen' && typeof renderMisarTechServices === 'function') {
         renderMisarTechServices();
     }
     if (screenId === 'misarRentScreen') {
+        // الوصول هنا يعني إن الحارس عدّى (skipRentGuard) — نهيّئ الشاشة
         if (typeof initMisarRentScreen === 'function') initMisarRentScreen();
         else {
             if (typeof renderMisarRentCategories === 'function') renderMisarRentCategories();

@@ -800,6 +800,15 @@ async function confirmOrderSeller(orderId) { showLoading(true); try { const { da
 async function prepareOrderSeller(orderId) { showLoading(true); try { const { data: order, error: fetchError } = await supabaseClient.from('orders').select('*, buyer_id, center').eq('id', orderId).single(); if (fetchError) throw fetchError; if (!order) throw new Error('الطلب غير موجود'); if (!order.buyer_id) throw new Error('بيانات العميل غير متوفرة لهذا الطلب'); const updatedOrder = await updateOrderStatus(orderId, 'prepared'); if (!updatedOrder) throw new Error('تعذر تحديث حالة الطلب'); await sendNotification(order.buyer_id, 'تم تجهيز طلبك', `طلبك #${orderId.slice(0,8)} جاهز وسيتم توصيله قريباً`); if (typeof notifySellerWhatsApp === 'function') notifySellerWhatsApp(orderId, 'order_prepared'); showToast('تم تحديث الحالة إلى "تم التجهيز" وإشعار المناديب', 'success'); await refreshSellerDashboard(); } catch (err) { showToast(err.message, 'error'); } finally { showLoading(false); } }
 
 // ========== خدمات ==========
+// تحميل حالة غلق MISAR RENT قبل رسم كروت الخدمات
+async function loadServicesStateThenRender() {
+    try {
+        appState.misarRentClosed = await isMisarRentClosed();
+    } catch (e) { appState.misarRentClosed = false; }
+    loadServices();
+}
+window.loadServicesStateThenRender = loadServicesStateThenRender;
+
 function loadServices() {
     const container = document.getElementById('servicesList');
     if (!container) return;
@@ -836,7 +845,12 @@ function loadServices() {
         const card = document.createElement('div');
         card.className = 'service-card';
 
-        const status = s.status || 'coming_soon';
+        const isMisarRentCard = s.link === 'misarRentScreen' || s.id === 'misar-rent';
+        // حالة غلق MISAR RENT من لوحة المؤسس
+        const misarRentClosed = isMisarRentCard && appState.misarRentClosed === true;
+        const effectiveStatus = misarRentClosed ? 'temporarily_unavailable' : (s.status || 'coming_soon');
+
+        const status = effectiveStatus;
         const isComingSoon = status === 'coming_soon';
         const isAvailable = status === 'available';
         const isTemporarilyUnavailable = status === 'temporarily_unavailable';
@@ -856,7 +870,7 @@ function loadServices() {
         }
 
         // أي خدمة ذات رابط (مثل MISAR TECH) → كارت قابل للنقر يفتح شاشتها
-        if (s.link) {
+        if (s.link && !misarRentClosed) {
             card.style.cursor = 'pointer';
             card.setAttribute('role', 'button');
             card.setAttribute('tabindex', '0');
@@ -869,6 +883,11 @@ function loadServices() {
                 }
             });
             buttonHtml = `<button type="button" class="book-service-btn"><i class="fas fa-arrow-left"></i> ${s.link === 'misarTechScreen' ? 'اطلب مشروعك' : s.link === 'misarRentScreen' ? 'تصفح العقارات' : 'اكتشف القسم'}</button>`;
+        } else if (misarRentClosed) {
+            // قسم مغلق من المؤسس: الكارت غير قابل للنقر نهائيًا
+            card.classList.add('service-card-closed');
+            card.style.cursor = 'not-allowed';
+            card.style.opacity = '0.72';
         } else {
             card.style.cursor = 'pointer';
             card.setAttribute('role', 'button');
@@ -1257,6 +1276,10 @@ window.filterProductsAdminByStatus = function(status) {
 let propertiesFilter = { query: '', status: 'all' };
 async function loadPropertiesTable(page = 1, pageSize = 10) {
     const properties = await getAllProperties();
+    // زر «إخفاء العقارات/إظهار العقارات» للمؤسس
+    if (typeof refreshHideAllPropertiesButton === 'function') refreshHideAllPropertiesButton();
+    // زر غلق/فتح MISAR RENT
+    if (typeof refreshMisarRentClosedState === 'function') refreshMisarRentClosedState();
     const filtered = properties.filter(p => {
         const q = propertiesFilter.query.toLowerCase();
         const matchQuery = !q || p.name.toLowerCase().includes(q) ||
@@ -1365,6 +1388,144 @@ window.filterPropertiesByStatus = function(status) {
     const index = ['all','available','reserved','sold','hidden'].indexOf(status);
     if (btns[index]) btns[index].classList.add('active');
     loadPropertiesTable();
+};
+
+// ====== إخفاء/إظهار كل العقارات (زر للمؤسس) ======
+// يخزن الحالة في app_settings بمفتاح hide_all_properties (متاحة للقراءة للجميع)
+// حتى تختفي العقارات من القوائم العامة (المتجر/الرئيسية) لكل الزوار.
+function hideAllPropertiesStorageKey() { return 'hide_all_properties'; }
+
+async function getHideAllPropertiesState() {
+    try {
+        const { data } = await supabaseClient
+            .from('app_settings')
+            .select('setting_value')
+            .eq('setting_key', hideAllPropertiesStorageKey())
+            .maybeSingle();
+        const val = data ? data.setting_value : null;
+        return val === true || val === 'true' || val === '1';
+    } catch (e) { return false; }
+}
+
+window.isPropertiesHiddenGlobally = getHideAllPropertiesState;
+
+window.toggleHideAllProperties = async function() {
+    if (!appState.user || appState.userData?.account_type !== 'founder') {
+        showToast('هذا الإجراء للمؤسس فقط', 'error');
+        return;
+    }
+    const currentlyHidden = await getHideAllPropertiesState();
+    const next = !currentlyHidden;
+    if (next && !confirm('هل تريد إخفاء جميع العقارات من المتجر؟ لن تختفي من لوحة التحكم.')) return;
+    showLoading(true);
+    try {
+        const { error } = await supabaseClient
+            .from('app_settings')
+            .upsert({ setting_key: hideAllPropertiesStorageKey(), setting_value: String(next), updated_at: new Date().toISOString() }, { onConflict: 'setting_key' });
+        if (error) throw error;
+        // تحديث حالة الـ state العامة
+        if (window.appState) window.appState.propertiesHidden = next;
+        updateHideAllPropertiesButton(next);
+        showToast(next ? 'تم إخفاء جميع العقارات عن المتجر' : 'تم إظهار جميع العقارات مرة أخرى', 'success');
+        // إذا كان المستخدم على تبويب العقارات نحدّث الجدول
+        loadPropertiesTable();
+    } catch (err) {
+        showToast(err.message || 'فشل تغيير حالة إخفاء العقارات', 'error');
+    } finally { showLoading(false); }
+};
+
+function updateHideAllPropertiesButton(hidden) {
+    const btn = document.getElementById('toggleHideAllPropertiesBtn');
+    if (!btn) return;
+    if (hidden) {
+        btn.innerHTML = '<i class="fas fa-eye"></i> إظهار العقارات';
+        btn.style.background = '#2e7d32';
+    } else {
+        btn.innerHTML = '<i class="fas fa-eye-slash"></i> إخفاء العقارات';
+        btn.style.background = '#b71c1c';
+    }
+};
+
+// استدعاء للحالة عند فتح تبويب العقارات أو التحميل
+window.refreshHideAllPropertiesButton = async function() {
+    const hidden = await getHideAllPropertiesState();
+    updateHideAllPropertiesButton(hidden);
+};
+
+// ====== فتح/غلق قسم MISAR RENT (زر للمؤسس) ======
+// يخزن الحالة في app_settings بمفتاح misar_rent_closed (متاحة للقراءة للجميع)
+// لو "true" ⇒ قسم MISAR RENT "غير متاح" ومحدش يقدر يخش عليه.
+function misarRentClosedStorageKey() { return 'misar_rent_closed'; }
+
+async function isMisarRentClosed() {
+    try {
+        const { data } = await supabaseClient
+            .from('app_settings')
+            .select('setting_value')
+            .eq('setting_key', misarRentClosedStorageKey())
+            .maybeSingle();
+        const val = data ? data.setting_value : null;
+        return val === true || val === 'true' || val === '1';
+    } catch (e) { return false; }
+}
+window.isMisarRentClosed = isMisarRentClosed;
+
+window.toggleMisarRentClosed = async function(forceState) {
+    if (typeof appState !== 'undefined' && appState.user && appState.userData &&
+        appState.userData.account_type !== 'founder') {
+        showToast('هذا الإجراء للمؤسس فقط', 'error');
+        return;
+    }
+    const currentlyClosed = await isMisarRentClosed();
+    const next = (typeof forceState === 'boolean') ? forceState : !currentlyClosed;
+    if (next && !currentlyClosed && !confirm('قسم MISAR RENT هيبقى غير متاح ومحدش يقدر يخش عليه. متأكد؟')) return;
+    showLoading(true);
+    try {
+        // الكتابة عبر Edge Function (مفتاح service role) لأن RLS بتقيّد الكتابة على app_settings
+        const { data: sess } = await supabaseClient.auth.getSession();
+        const token = sess?.session?.access_token;
+        if (!token) throw new Error('انتهت الجلسة، سجل الدخول مرة أخرى.');
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/misar-rent-toggle`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token, 'apikey': SUPABASE_ANON_KEY },
+            body: JSON.stringify({ action: 'set', closed: next })
+        });
+        let payload = {};
+        try { payload = await res.json(); } catch (e) { payload = {}; }
+        if (!res.ok || payload.ok === false) throw new Error(payload.error || ('HTTP ' + res.status));
+
+        if (typeof appState !== 'undefined') appState.misarRentClosed = next;
+        updateMisarRentClosedSwitch(next);
+        showToast(next ? 'تم غلق MISAR RENT — غير متاح للجميع' : 'تم فتح MISAR RENT — متاح الآن للجميع', 'success');
+        if (typeof loadServices === 'function') loadServices();
+    } catch (err) {
+        showToast(err.message || 'فشل تغيير حالة MISAR RENT', 'error');
+        // نرجع السويتش لحالته لو الحفظ فشل
+        updateMisarRentClosedSwitch(currentlyClosed);
+    } finally { showLoading(false); }
+};
+
+function updateMisarRentClosedSwitch(closed) {
+    const sw = document.getElementById('toggleMisarRentClosed');
+    if (sw) sw.checked = !closed;
+    const lbl = document.getElementById('misarRentStatusLabel');
+    if (lbl) {
+        lbl.textContent = closed ? 'غير متاح (مغلق)' : 'متاح الآن';
+        lbl.style.color = closed ? '#c62828' : '#2e7d32';
+    }
+    const btn = document.getElementById('toggleMisarRentBtn');
+    if (btn) {
+        btn.innerHTML = closed
+            ? '<i class="fas fa-lock-open"></i> فتح MISAR RENT'
+            : '<i class="fas fa-lock"></i> غلق MISAR RENT';
+        btn.style.background = closed ? '#2e7d32' : '#c62828';
+        btn.style.color = '#fff';
+    }
+}
+
+window.refreshMisarRentClosedState = async function() {
+    const closed = await isMisarRentClosed();
+    updateMisarRentClosedSwitch(closed);
 };
 
 window.showAddPropertyForm = function() {

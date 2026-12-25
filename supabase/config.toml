@@ -62,6 +62,14 @@ enabled = true
 verify_jwt = false
 entrypoint = "./functions/misar-visit-counter/index.ts"
 
+[functions.misar-rent-toggle]
+# فتح/غلق قسم MISAR RENT (العقارات والإيجارات).
+# verify_jwt = false لأن القراءة (action=get) متاحة للزوار غير المسجلين،
+# والدالة تتحقق من هوية المؤسس بنفسها عند action=set.
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/misar-rent-toggle/index.ts"
+
 [functions.misar-daily-report]
 enabled = true
 # This scheduled endpoint authenticates every request with the required x-cron-secret header.

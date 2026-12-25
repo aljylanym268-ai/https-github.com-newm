@@ -37,6 +37,7 @@ const mrState = {
     activeTab: 'browse',      // browse | myListings | inspector | admin
     adminMode: false,
     loaded: false,
+    hideAllProps: null,       // null=لم تُقرأ بعد، false=ظاهرة، true=مخفية
     currentGalleryIndex: 0
 };
 
@@ -115,17 +116,41 @@ async function mrLoadFavorites() {
 
 async function mrRefresh() {
     await Promise.all([mrLoadProperties(), mrLoadFavorites()]);
+    await mrIsPropertiesHidden();
     mrRenderAll();
 }
 
+// إخفاء العقارات من الواجهة العامة (زر المؤسس في لوحة التحكم → تبويب العقارات)
+// يقرأ الحالة من app_settings بمفتاح hide_all_properties (false/غير موجود = ظاهرة، true/"true" = مخفية).
+async function mrIsPropertiesHidden(force) {
+    try {
+        const sb = mrSb();
+        if (!sb) return (mrState.hideAllProps === true);
+        if (!force && (mrState.hideAllProps === true || mrState.hideAllProps === false)) return mrState.hideAllProps;
+        const { data } = await sb.from('app_settings')
+            .select('setting_value')
+            .eq('setting_key', 'hide_all_properties')
+            .maybeSingle();
+        const val = data ? data.setting_value : null;
+        mrState.hideAllProps = (val === true || val === 'true' || val === '1');
+        return mrState.hideAllProps;
+    } catch (e) { return false; }
+}
+
+window.mrIsPropertiesHidden = mrIsPropertiesHidden;
+
 function mrPublished() {
+    if (mrState.hideAllProps === true) return [];
     return mrState.properties.filter(p => p.status === 'published');
 }
 function mrNewest() {
-    return mrPublished().slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    if (mrState.hideAllProps === true) return [];
+    return mrState.properties.filter(p => p.status === 'published')
+        .slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 }
 function mrFeatured() {
-    return mrPublished().filter(p => p.featured);
+    if (mrState.hideAllProps === true) return [];
+    return mrState.properties.filter(p => p.status === 'published' && p.featured);
 }
 
 // ============================================================
@@ -197,7 +222,10 @@ function renderMisarRentProperties(list) {
     if (!grid) return;
     const props = Array.isArray(list) ? list : mrNewest();
     if (!props.length) {
-        grid.innerHTML = '<div class="mr-empty"><i class="fas fa-house-circle-xmark"></i><h3>لا توجد عقارات مطابقة</h3><p>جرّب تغيير المحافظة أو وسّع نطاق السعر.</p></div>';
+        const hidden = mrState.hideAllProps === true;
+        grid.innerHTML = hidden
+            ? '<div class="mr-empty"><i class="fas fa-eye-slash"></i><h3>العقارات معطلة مؤقتًا</h3><p>تم إخفاء العقارات من الإدارة حاليًا.</p></div>'
+            : '<div class="mr-empty"><i class="fas fa-house-circle-xmark"></i><h3>لا توجد عقارات مطابقة</h3><p>جرّب تغيير المحافظة أو وسّع نطاق السعر.</p></div>';
         return;
     }
     grid.innerHTML = props.map(p => mrPropertyCard(p)).join('');
@@ -1024,6 +1052,14 @@ function goBackFromMisarRent() {
 }
 
 async function initMisarRentScreen() {
+    // لو المؤسس غلق قسم MISAR RENT ⇒ ممنوع الدخول لأي حد (حتى بالرابط/الدوال)
+    if (typeof window.isMisarRentClosed === 'function') {
+        if (await window.isMisarRentClosed()) {
+            if (typeof showToast === 'function') showToast('قسم MISAR RENT غير متاح حاليًا', 'error');
+            if (typeof showScreen === 'function') showScreen('homeScreen');
+            return;
+        }
+    }
     mrPopulateGovernorateSelects();
     // ملء اختيارات الغرف/التأثيث/نوع الإعلان (مرة واحدة)
     const typeSel = document.getElementById('mrTypeFilter');
