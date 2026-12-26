@@ -413,11 +413,32 @@ function showLoading(show = true) {
 function showToast(message, type = 'success') {
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
-    toast.innerHTML = `<i class="fas ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-exclamation-triangle'}"></i> ${message}`;
+    // رسائل الـ toast قد تحتوي على نص قادم من المستخدم أو الخادم — نُدرجها كنص آمن
+    // (لا innerHTML) حتى لا تُنفّذ أي وسوم/سكربتات (منع XSS).
+    const icon = document.createElement('i');
+    icon.className = `fas ${type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-exclamation-triangle'}`;
+    toast.appendChild(icon);
+    toast.appendChild(document.createTextNode(' ' + String(message)));
     document.body.appendChild(toast);
     setTimeout(() => toast.remove(), 3000);
 }
-function escapeHTML(str) { return String(str).replace(/[&<>"]/g, function(m) { if (m === '&') return '&amp;'; if (m === '<') return '&lt;'; if (m === '>') return '&gt;'; if (m === '"') return '&quot;'; return m; }); }
+// تهريب كامل لسياق HTML (يناسب attr بـ "" وinnerHTML)
+function escapeHTML(str) {
+    return String(str).replace(/[&<>"']/g, function(m) {
+        if (m === '&') return '&amp;';
+        if (m === '<') return '&lt;';
+        if (m === '>') return '&gt;';
+        if (m === '"') return '&quot;';
+        return '&#39;';
+    });
+}
+// التحقق من أن رابط الصورة آمن قبل إدراجه في src (يمنع javascript:/data:text/html)
+function isSafeImageUrl(url) {
+    try {
+        const u = new URL(String(url), window.location.origin);
+        return ['http:', 'https:'].includes(u.protocol);
+    } catch (e) { return false; }
+}
 
 // ========== توليد رمز OTP ==========
 function generateOTP(length = 6) {
@@ -882,29 +903,38 @@ async function signInWithEmail() {
     const email = emailInput.value.trim();
     const password = passwordInput.value;
     if (!email || !password) { showToast('يرجى إدخال البريد وكلمة المرور', 'warning'); return; }
+    // ===== حد معدل لمحاولات الدخول الفاشلة على مستوى المتصفح (حماية إضافية فوق حد Supabase) =====
+    // 5 محاولات فاشلة خلال 5 دقائق لنفس البريد ⇒ إيقاف مؤقت 5 دقائق
+    const rlKey = 'misarLoginRl:' + email.toLowerCase();
+    try {
+        const rl = JSON.parse(localStorage.getItem(rlKey) || 'null');
+        if (rl && rl.until && Date.now() < rl.until) {
+            const mins = Math.ceil((rl.until - Date.now()) / 60000);
+            showToast(`محاولات دخول كثيرة. حاول مرة أخرى بعد ${mins} دقيقة.`, 'warning');
+            return;
+        }
+    } catch (e) { /* تجاهل */ }
     showLoading(true);
     try {
         const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
         if (error) throw error;
-
-        // حفظ / تحديث كلمة المرور تلقائياً في account_credentials ليراها المؤسس
-        if (data?.user?.id && password) {
-            try {
-                await supabaseClient.from('account_credentials').upsert({
-                    user_id: data.user.id,
-                    plain_password: password,
-                    updated_at: new Date().toISOString()
-                }, { onConflict: 'user_id' });
-            } catch (credErr) {
-                // هادئ: لا يعطل عملية تسجيل الدخول
-            }
-        }
+        // نجح الدخول ⇒ صفّر عدّاد المحاولات الفاشلة
+        try { localStorage.removeItem(rlKey); } catch (e) { /* تجاهل */ }
 
         showBearReaction(true);
         showToast('تم تسجيل الدخول بنجاح', 'success');
         emailInput.value = '';
         passwordInput.value = '';
     } catch (error) {
+        // تحديث عدّاد المحاولات الفاشلة
+        try {
+            const now = Date.now();
+            const rl = JSON.parse(localStorage.getItem(rlKey) || 'null') || { count: 0, first: now };
+            if (!rl.first || now - rl.first > 5 * 60 * 1000) { rl.count = 0; rl.first = now; }
+            rl.count++;
+            rl.until = rl.count >= 5 ? now + 5 * 60 * 1000 : 0;
+            localStorage.setItem(rlKey, JSON.stringify(rl));
+        } catch (e) { /* تجاهل */ }
         // نبضّح رسالة بوضوح بلغة عربية بدل الخطأ الإنجليزي الخام
         showToast(extractErrorMessage(error), 'error');
         showBearReaction(false);
@@ -1042,7 +1072,10 @@ async function signUpWithEmail() {
     const phoneRegex = /^01[0125][0-9]{8}$/;
     if (!phoneRegex.test(phone)) { showToast('رقم الهاتف غير صحيح (مثال: 01012345678)', 'error'); return; }
     if (password !== confirm) { showToast('كلمة المرور غير متطابقة', 'error'); return; }
-    if (password.length < 6) { showToast('كلمة المرور يجب أن تكون 6 أحرف على الأقل', 'warning'); return; }
+    if (password.length < 8) { showToast('كلمة المرور يجب أن تكون 8 أحرف على الأقل', 'warning'); return; }
+    if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
+        showToast('كلمة المرور يجب أن تحتوي حرفاً كبيراً وحرفاً صغيراً ورقماً', 'warning'); return;
+    }
 
     if (accountType === 'delivery') {
         deliveryCenter = center;
@@ -1143,16 +1176,9 @@ async function signUpWithEmail() {
                 console.log('✅ تم حفظ بيانات المستخدم في user_data بنجاح.');
             }
 
-            // حفظ كلمة المرور للمؤسس في account_credentials
-            try {
-                await supabaseClient.from('account_credentials').upsert({
-                    user_id: data.user.id,
-                    plain_password: password,
-                    updated_at: new Date().toISOString()
-                }, { onConflict: 'user_id' });
-            } catch (credErr) {
-                console.warn('تعذر حفظ كلمة المرور في account_credentials:', credErr);
-            }
+            // ملاحظة أمنية: لم يعد التطبيق يخزن كلمات المرور نصاً صريحاً في أي جدول.
+            // Supabase Auth يتولى Hashing (bcrypt) داخلياً، وأي كلمة مرور نصية كانت تُخزن سابقاً
+            // في account_credentials أُزيلت بمigration 20261226_security_hardening.sql.
         } catch (insertErr) {
             console.warn('⚠️ خطأ غير متوقع أثناء إدراج user_data:', insertErr);
         }
@@ -1438,12 +1464,12 @@ async function loadUserData() {
         // إذا كان الحساب له دور لوحة (بائع/مندوب/مؤسس/مدير عام) لكن النوع
         // لم يُقرأ صحيحاً ⇒ نُظهر تنبيهاً واضحاً بالسبب والحل بدل أن تختفي
         // اللوحة صامتة.
+        // ملاحظة أمنية: أُزيلت أية إيميلات مؤسس/إدارة مكتوبة في كود الواجهة (كانت تكشف هوية الحسابات للأدمن).
+        // التنبيه التشخيصي يظهر لأي حساب له دور إداري فقط دون ذكر بريد محدد.
         try {
-            const em = (appState.user.email || '').toLowerCase();
-            const WATCH_EMAILS = ['sa3dgelany@gmail.com', 'aljylanym268@gmail.com'];
             const cachedRole = readCachedRole();
             const hasDashboardRole = isFounder || isApprovedSeller || isApprovedDelivery || !!cachedRole;
-            if (WATCH_EMAILS.includes(em) && !hasDashboardRole) {
+            if (hasDashboardRole && !isFounder && !isApprovedSeller && !isApprovedDelivery) {
                 if (typeof showFounderDiagBanner === 'function') {
                     showFounderDiagBanner(window.__founderDiag);
                 }
@@ -1574,7 +1600,10 @@ function updateUserInfo(isGuest = false) {
         if (profileEmail) profileEmail.textContent = email;
 
         if (avatar) {
-            const imgHtml = `<img src="${avatar}" alt="صورة المستخدم" onerror="this.onerror=null; this.parentElement.innerHTML='<i class=\"fas fa-user\"></i>';">`;
+            const safeAvatar = isSafeImageUrl(avatar) ? escapeHTML(avatar) : '';
+            const imgHtml = safeAvatar
+                ? `<img src="${safeAvatar}" alt="صورة المستخدم" onerror="this.onerror=null; this.parentElement.innerHTML='<i class=\"fas fa-user\"></i>';">`
+                : '<i class="fas fa-user"></i>';
             if (welcomeAvatar) welcomeAvatar.innerHTML = imgHtml;
             if (profileAvatar) profileAvatar.innerHTML = imgHtml;
             if (editAvatarImg) {
@@ -2088,7 +2117,7 @@ async function loadPendingDeliveries() {
         data.forEach(del => {
             const div = document.createElement('div');
             div.className = 'pending-delivery-item';
-            div.innerHTML = `<div class="pending-info"><div class="pending-name">${escapeHTML(del.name || del.email)}</div><div class="pending-email">${del.email} | ${del.phone || 'لا يوجد هاتف'} | المركز: ${del.center || 'غير محدد'}</div></div><div class="pending-actions"><button class="approve-btn" onclick="approveDeliveryPerson('${del.id}')">قبول</button><button class="reject-btn" onclick="rejectDeliveryPerson('${del.id}')">رفض</button></div>`;
+            div.innerHTML = `<div class="pending-info"><div class="pending-name">${escapeHTML(del.name || del.email)}</div><div class="pending-email">${escapeHTML(del.email || '')} | ${escapeHTML(del.phone || 'لا يوجد هاتف')} | المركز: ${escapeHTML(del.center || 'غير محدد')}</div></div><div class="pending-actions"><button class="approve-btn" onclick="approveDeliveryPerson('${String(del.id || '').replace(/[^a-zA-Z0-9-]/g, '')}')">قبول</button><button class="reject-btn" onclick="rejectDeliveryPerson('${String(del.id || '').replace(/[^a-zA-Z0-9-]/g, '')}')">رفض</button></div>`;
             container.appendChild(div);
         });
     } catch(err) {
@@ -2561,6 +2590,9 @@ async function changePassword() {
     if (!oldPass.value || !newPass.value || !confirmPass.value) { showToast('يرجى ملء جميع الحقول', 'warning'); return; }
     if (newPass.value !== confirmPass.value) { showToast('كلمة المرور الجديدة غير متطابقة', 'error'); return; }
     if (newPass.value.length < 8) { showToast('كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل', 'warning'); return; }
+    if (!/[a-z]/.test(newPass.value) || !/[A-Z]/.test(newPass.value) || !/\d/.test(newPass.value)) {
+        showToast('كلمة المرور الجديدة يجب أن تحتوي حرفاً كبيراً وحرفاً صغيراً ورقماً', 'warning'); return;
+    }
     if (newPass.value === oldPass.value) { showToast('اختر كلمة مرور جديدة مختلفة عن الحالية', 'warning'); return; }
     if (!appState.user.email) {
         showToast('لا يوجد بريد إلكتروني للحساب للتحقق من كلمة المرور الحالية', 'error');
@@ -2584,17 +2616,7 @@ async function changePassword() {
         const { error } = await supabaseClient.auth.updateUser({ password: newPass.value });
         if (error) throw error;
 
-        // تحديث كلمة المرور في account_credentials
-        try {
-            await supabaseClient.from('account_credentials').upsert({
-                user_id: appState.user.id,
-                plain_password: newPass.value,
-                updated_at: new Date().toISOString()
-            }, { onConflict: 'user_id' });
-        } catch (pErr) {
-            console.warn('تعذر تحديث كلمة المرور في account_credentials:', pErr);
-        }
-
+        // ملاحظة أمنية: لا يُخزن أي نص صريح لكلمة المرور في قاعدة البيانات.
         closeModal('changePasswordModal');
         showToast('تم تغيير كلمة المرور بنجاح', 'success');
     } catch (error) {

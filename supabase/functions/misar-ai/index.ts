@@ -12,31 +12,60 @@ import { serve } from "https://deno.land/std@0.208.0/http/server.ts";
 // @ts-ignore
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
+// ============ CORS (Allowlist) ============
+// لا نستخدم "*": نسمح فقط للنطاقات الرسمية للتطبيق + localhost للتطوير.
+const ALLOWED_ORIGINS = new Set<string>([
+  "https://www.misarsystems.cloud",
+  "https://misarsystems.cloud",
+]);
+function corsHeadersFor(req: Request): Record<string, string> {
+  const origin = (req.headers.get("Origin") || "").trim();
+  const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  const allowOrigin = ALLOWED_ORIGINS.has(origin) || isLocal ? origin : "https://www.misarsystems.cloud";
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+    "X-Content-Type-Options": "nosniff",
+  };
+}
+let currentCors: Record<string, string> = {};
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS_HEADERS, "Content-Type": "application/json" }});
+  new Response(JSON.stringify(body), { status, headers: { ...currentCors, "Content-Type": "application/json" }});
 
 // ============ حماية من الاستنزاف (Rate Limiting) ============
 // مخزنة في الذاكرة لكل instance (بدون قاعدة بيانات) — تعتمد على نافذة ساعة
 const RATE_LIMIT_MAP = new Map<string, { count: number; resetAt: number }>();
+const FOUNDER_RL_MAP = new Map<string, { count: number; resetAt: number }>();
 
 /** يعيد true إن كان مسموحاً، ويضيف عدّاد جديد. المفتاح مثل "ip:1.2.3.4" أو "user:uuid" */
-function rateLimit(key: string, maxRequests: number): boolean {
-  const HOUR = 60 * 60 * 1000;
+function rateLimit(key: string, maxRequests: number, windowMs: number = 60 * 60 * 1000): boolean {
   const now = Date.now();
   const entry = RATE_LIMIT_MAP.get(key);
   if (!entry || now > entry.resetAt) {
-    RATE_LIMIT_MAP.set(key, { count: 1, resetAt: now + HOUR });
+    RATE_LIMIT_MAP.set(key, { count: 1, resetAt: now + windowMs });
     return true;
   }
   if (entry.count >= maxRequests) return false;
   entry.count++;
   return true;
+}
+function founderRateLimit(userId: string, maxRequests: number): boolean {
+  const WINDOW = 10 * 60 * 1000;
+  const now = Date.now();
+  const entry = FOUNDER_RL_MAP.get(userId);
+  if (!entry || now > entry.resetAt) {
+    FOUNDER_RL_MAP.set(userId, { count: 1, resetAt: now + WINDOW });
+    return true;
+  }
+  if (entry.count >= maxRequests) return false;
+  entry.count++;
+  return true;
+}
+function clientIp(req: Request): string {
+  return (req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
+          req.headers.get("cf-connecting-ip") || "unknown");
 }
 
 // تنظيف دوري للمفاتيح القديمة (كل 5 دقائق) لمنع تضخم الذاكرة
@@ -89,13 +118,15 @@ async function verifyFounderRole(req: Request): Promise<boolean> {
     }
     const { data: row, error: rowErr } = await admin
       .from("user_data")
-      .select("account_type")
+      .select("account_type, status")
       .eq("id", userData.user.id)
       .maybeSingle();
     if (rowErr) {
       console.error("verifyFounderRole: user_data read failed", rowErr.message);
       return false;
     }
+    // لا يُعتد بالحساب المحظور/الموقوف حتى لو كان مؤسساً سابقاً
+    if (row?.status && row.status !== "approved") return false;
     return row?.account_type === "founder" || row?.account_type === "admin";
   } catch (e) {
     console.error("verifyFounderRole error:", e);
@@ -103,35 +134,65 @@ async function verifyFounderRole(req: Request): Promise<boolean> {
   }
 }
 
+// تجربة عدة نماذج بالترتيب حتى ينجح أحدها (خارج المعالج حتى ينطبق على الوضعين)
+const MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
+const MAX_MESSAGES = 20;
+const MAX_CONTENT_CHARS = 8000;
+
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
+  currentCors = corsHeadersFor(req);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: currentCors });
   if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+    return json({ error: "Method not allowed" }, 405);
   }
-
-  const apiKey = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("OPENAI_API_KEY");
-  if (!apiKey) {
-    return new Response(JSON.stringify({ error: "GEMINI_API_KEY is not configured" }), { status: 500, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
-  }
-
-  // تجربة عدة نماذج بالترتيب حتى ينجح أحدها
-  const MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
-
-  // حدود صارمة على حجم الطلب لمنع استنزاف المفتاح (cost-abuse)
-  const MAX_MESSAGES = 20;
-  const MAX_CONTENT_CHARS = 8000;
 
   try {
     const reqBody = await req.json();
     let messages = reqBody?.messages;
     const mode = reqBody?.mode;
     if (!Array.isArray(messages) || messages.length === 0) {
-      return new Response(JSON.stringify({ error: "messages is required" }), { status: 400, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+      return json({ error: "messages is required" }, 400);
     }
 
-    // وضع المؤس: لا يُسمح به إلا لمؤس/مدير حقي وفقاً لجدول user_data
-    if (mode === "founder" && !(await verifyFounderRole(req))) {
-      return json({ error: "founder mode not allowed" }, 403);
+    // ===== ترتيب الفحوصات الأمنية: الهوية → الدور → الحدود → مفتاح المزود =====
+
+    // 1) وضع المؤسس: توكن صالح + دور مؤسس/مدير + حد معدل منفصل
+    if (mode === "founder") {
+      const founderUid = await verifyAuthUser(req);
+      if (!founderUid) return json({ error: "unauthorized" }, 401);
+      if (!(await verifyFounderRole(req))) return json({ error: "founder mode not allowed" }, 403);
+      if (!founderRateLimit(founderUid, 40)) {
+        return json({ error: "وصلت للحد الأقصى، حاول بعد قليل" }, 429);
+      }
+    }
+    // 2) وضع مساعد صياغة الطلبات (MISAR TECH): متاح للزائر بحصة صغيرة لكل IP
+    //    (منع استنزاف المفتاح: مسجل 30/ساعة، زائر مجهول 8/ساعة لكل IP)
+    if (mode === "request-assistant") {
+      const userId = await verifyAuthUser(req);
+      if (!userId) {
+        if (!rateLimit("ip:" + clientIp(req), 8)) {
+          return json({ error: "عدد المحاولات المسموح انتهى، سجّل حساباً أو حاول بعد ساعة" }, 429);
+        }
+      } else {
+        if (!rateLimit("user:" + userId, 30)) {
+          return json({ error: "وصلت للحد الأقصى، حاول بعد ساعة" }, 429);
+        }
+      }
+    }
+    // 3) الوضع العادي (غير request-assistant/founder): للمسجلين فقط مع حد معدل
+    if (mode !== "founder" && mode !== "request-assistant") {
+      const plainUid = await verifyAuthUser(req);
+      if (!plainUid) return json({ error: "unauthorized" }, 401);
+      if (!rateLimit("chat:" + plainUid, 40)) {
+        return json({ error: "وصلت للحد الأقصى، حاول بعد ساعة" }, 429);
+      }
+    }
+
+    // 4) أخيراً: مفتاح مزود الذكاء الاصطناعي (لا نكشف وجوده قبل التحقق من الهوية)
+    const apiKey = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("OPENAI_API_KEY");
+    if (!apiKey) {
+      console.error("misar-ai: GEMINI_API_KEY is not configured");
+      return json({ error: "AI service is not configured" }, 503);
     }
 
     // تحديد حجم الرسائل قبل أي معالجة (حماية من استنزاف المفتاح)
@@ -144,21 +205,9 @@ serve(async (req) => {
     // وضع مساعد صياغة الطلبات (قسم MISAR TECH)
     // يفرض نتيجة JSON منظمة — متاح للزائر غير المسجل أيضاً لكن بحصة صغيرة لكل IP
     // (منع استنزاف المفتاح: مسجل 30/ساعة، زائر مجهول 8/ساعة لكل IP)
+    // ملاحظة: فحص الحد المعدل يتم قبل هذا في القسم (2) أعلاه.
     if (mode === "request-assistant") {
-      const userId = await verifyAuthUser(req);
-      if (!userId) {
-        // حصة الزائر المجهول: 8 طلبات/ساعة لكل IP
-        const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-                   req.headers.get("cf-connecting-ip") || "unknown";
-        if (!rateLimit("ip:" + ip, 8)) {
-          return json({ error: "عدد المحاولات المسموح انتهى، سجّل حساباً أو حاول بعد ساعة" }, 429);
-        }
-      } else {
-        // حصة المستخدم المسجل: 30 طلب/ساعة
-        if (!rateLimit("user:" + userId, 30)) {
-          return json({ error: "وصلت للحد الأقصى، حاول بعد ساعة" }, 429);
-        }
-      }
+      // الحد المعدل طُبّق أعلاه (زائر 8/ساعة لكل IP، مسجل 30/ساعة)
       const sys = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n");
       const contents = messages.filter((m) => m.role !== "system").map((m) => ({
         role: m.role === "assistant" ? "model" : "user",
@@ -181,9 +230,10 @@ serve(async (req) => {
           return json({ reply });
         }
         lastAssistantErr = await res.text();
-        console.error(`Gemini assistant error (${model}):`, lastAssistantErr);
+        console.error(`Gemini assistant error (${model}):`, lastAssistantErr.slice(0, 300));
       }
-      return json({ error: "AI provider error", details: lastAssistantErr.slice(0, 500) }, 502);
+      // لا نُرجع تفاصيل خطأ المزود للعميل (قد تحتوي معلومات داخلية)
+      return json({ error: "AI provider error" }, 502);
     }
 
     // تحويل صيغة OpenAI إلى صيغة Gemini
@@ -212,14 +262,14 @@ serve(async (req) => {
       if (res.ok) {
         const data = await res.json();
         const reply = data.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("").trim() ?? null;
-        return new Response(JSON.stringify({ reply }), { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+        return json({ reply });
       }
       lastErr = await res.text();
-      console.error(`Gemini error (${model}):`, lastErr);
+      console.error(`Gemini error (${model}):`, lastErr.slice(0, 300));
     }
-    return new Response(JSON.stringify({ error: "AI provider error", details: lastErr.slice(0, 500) }), { status: 502, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+    return json({ error: "AI provider error" }, 502);
   } catch (e) {
     console.error("misar-ai error:", e);
-    return new Response(JSON.stringify({ error: "Internal error" }), { status: 500, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+    return json({ error: "Internal error" }, 500);
   }
 });

@@ -1,0 +1,50 @@
+# ============ Dependencies ============
+node_modules/
+package-lock.json
+bun.lockb
+pnpm-lock.yaml
+
+# ============ Secrets / env ============
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+*.pfx
+secrets*.json
+credentials*.json
+
+# ============ Build / artifacts ============
+dist/
+build/
+*.log
+npm-debug.log*
+yarn-error.log
+
+# ============ OS / editor ============
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.swp
+*.swo
+*~
+
+# ============ Supabase local ============
+supabase/.branches/
+supabase/.temp/
+supabase/.env
+
+# ============ QA / test scripts (لا تُنشر أبداً) ============
+_qa_*.cjs
+_qa_*.mjs
+_qa_*.js
+_test_*.cjs
+_test_*.mjs
+_sec_audit*
+_sec_audit_report.md
+verify_anon_leaks.mjs
+*.bak
+*.tmp
+~$*

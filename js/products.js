@@ -231,7 +231,8 @@ function getProductRatingHTML(product) {
 function createProductCard(product) {
     const card = document.createElement('div');
     card.className = 'product-card';
-    const imageUrl = product.images && product.images.length ? product.images[0] : (product.image_url || '');
+    const imageUrlRaw = product.images && product.images.length ? product.images[0] : (product.image_url || '');
+    const imageUrl = isSafeImageUrl(imageUrlRaw) ? escapeHTML(imageUrlRaw) : '';
     const imageHtml = imageUrl ? `<img src="${imageUrl}" loading="lazy" onerror="this.onerror=null; this.parentElement.innerHTML='<div>📦</div>';">` : '<div>📦</div>';
     card.innerHTML = `<div class="product-image">${imageHtml}<div class="product-tag">${product.category || 'عام'}</div></div><div class="product-info"><div class="product-title">${escapeHTML(product.name)}</div><div class="product-price">${product.price} ج.م</div>${getProductRatingHTML(product)}<button class="add-to-cart" onclick="event.stopPropagation(); addToCart('${product.id}')"><i class="fas fa-cart-plus"></i> إضافة للسلة</button></div>`;
     card.addEventListener('click', () => openProductDetail(product));
@@ -538,7 +539,7 @@ function displaySellerProducts(filterText = '') {
         const isDraft = (p.status || 'published') === 'draft';
         const draftBadge = isDraft ? '<span class="draft-badge">مسودة</span>' : '';
         const publishBtn = isDraft ? `<button class="product-action-btn publish" onclick="publishDraftProduct('${p.id}')"><i class="fas fa-upload"></i> نشر</button>` : '';
-        div.innerHTML = `<div class="product-item-image">${imageHtml}${draftBadge}</div><div class="product-item-info"><div class="product-item-name">${escapeHTML(p.name)}</div><div class="product-item-price">${p.price} ج.م</div><div class="product-item-stock">المتبقي: ${p.stock || 0}</div><div class="product-item-actions"><button class="product-action-btn edit" onclick="editProduct('${p.id}')"><i class="fas fa-edit"></i> تعديل</button>${publishBtn}<button class="product-action-btn stock" onclick="adjustStock('${p.id}')"><i class="fas fa-boxes"></i> كمية</button><button class="product-action-btn delete" onclick="confirmDelete('${p.id}')"><i class="fas fa-trash"></i> حذف</button></div></div>`;
+        div.innerHTML = `<div class="product-item-image">${imageHtml}${draftBadge}</div><div class="product-item-info"><div class="product-item-name">${escapeHTML(p.name)}</div><div class="product-item-price">${Number(p.price) || 0} ج.م</div><div class="product-item-stock">المتبقي: ${parseInt(p.stock, 10) || 0}</div><div class="product-item-actions"><button class="product-action-btn edit" onclick="editProduct('${p.id}')"><i class="fas fa-edit"></i> تعديل</button>${publishBtn}<button class="product-action-btn stock" onclick="adjustStock('${p.id}')"><i class="fas fa-boxes"></i> كمية</button><button class="product-action-btn delete" onclick="confirmDelete('${p.id}')"><i class="fas fa-trash"></i> حذف</button></div></div>`;
         container.appendChild(div);
     });
 }
@@ -574,7 +575,7 @@ function displaySellerOrders(filterText = '') {
         let actions = '';
         if (order.status === 'pending') actions = `<button class="product-action-btn edit" onclick="confirmOrderSeller('${order.id}')"><i class="fas fa-check"></i> تأكيد الطلب</button>`;
         else if (order.status === 'confirmed') actions = `<button class="product-action-btn edit" onclick="prepareOrderSeller('${order.id}')"><i class="fas fa-box"></i> تم التجهيز</button>`;
-        card.innerHTML = `<div class="order-header"><span class="order-id">#${order.id.slice(0,8)}</span><span class="order-status ${order.status}">${getStatusText(order.status)}</span></div><div class="order-product"><div class="order-product-image">${imageHtml}</div><div class="order-product-details"><div>${escapeHTML(product.name || 'منتج')}</div><div><strong>الكمية المطلوبة: ${order.quantity} وحدة</strong></div><div style="font-size:0.82rem; color:#888;">سعر الوحدة: ${unitPrice.toFixed(0)} ج.م</div></div></div><div class="order-total">الإجمالي: ${itemsTotal.toFixed(0)} ج.م</div><div class="order-actions">${actions}<button class="product-action-btn" onclick="viewOrderDetails('${order.id}')">تفاصيل</button><button class="product-action-btn delete" onclick="deleteSellerOrder('${order.id}')"><i class="fas fa-trash"></i> حذف</button></div>`;
+        card.innerHTML = `<div class="order-header"><span class="order-id">#${escapeHTML(String(order.id || '').slice(0,8))}</span><span class="order-status ${escapeHTML(String(order.status || ''))}">${getStatusText(order.status)}</span></div><div class="order-product"><div class="order-product-image">${imageHtml}</div><div class="order-product-details"><div>${escapeHTML(product.name || 'منتج')}</div><div><strong>الكمية المطلوبة: ${parseInt(order.quantity, 10) || 0} وحدة</strong></div><div style="font-size:0.82rem; color:#888;">سعر الوحدة: ${unitPrice.toFixed(0)} ج.م</div></div></div><div class="order-total">الإجمالي: ${itemsTotal.toFixed(0)} ج.م</div><div class="order-actions">${actions}<button class="product-action-btn" onclick="viewOrderDetails('${order.id}')">تفاصيل</button><button class="product-action-btn delete" onclick="deleteSellerOrder('${order.id}')"><i class="fas fa-trash"></i> حذف</button></div>`;
         container.appendChild(card);
     });
 }
@@ -987,7 +988,7 @@ async function addSellerStoreTools() { const toolsDiv = document.getElementById(
 async function updateStoreTools() { if (!appState.user || appState.userData.account_type !== 'seller') return; const linkDisplay = document.getElementById('storeLinkDisplay'); const qrContainer = document.getElementById('storeQRCode'); if (!linkDisplay || !qrContainer) return; const storeUrl = getStoreUrl(); linkDisplay.textContent = storeUrl; generateStoreQR(storeUrl, 'storeQRCode'); }
 
 // ========== عرض صفحة متجر البائع ==========
-async function showStorePage(identifier) { showLoading(true); let sellerData = null; const isUserId = identifier.startsWith('user_') || (identifier.length > 20 && identifier.includes('-')); let publicError = null; /* تعرض بيانات المتجر العامة عبر RPC محدودة الحقول، دون قراءة user_data مباشرة. */ const rpcName = isUserId ? 'get_public_store' : 'get_public_store_by_username'; const { data: rpcData, error: rpcError } = await supabaseClient.rpc(rpcName, { p_identifier: identifier }); const publicRow = Array.isArray(rpcData) ? rpcData[0] : rpcData; if (!rpcError && publicRow) sellerData = publicRow; else publicError = rpcError; if (!sellerData) { showLoading(false); showToast(publicError ? 'تعذر تحميل بيانات المتجر العامة — تحقق من إعداد get_public_store في Supabase' : 'البائع غير موجود أو اسم المتجر غير صحيح', 'error'); showScreen('homeScreen'); return; } const { data: products } = await supabaseClient.from('products').select('*').eq('user_id', sellerData.id).order('sort_order', { ascending: true, nullsFirst: false }).order('created_at', { ascending: false }); const container = document.getElementById('storeContent'); const avatarUrl = sellerData.image_url || ''; const avatarHtml = avatarUrl ? `<img src="${avatarUrl}" alt="صورة البائع">` : '<i class="fas fa-user" style="font-size:3rem; color:#aaa;"></i>'; const sellerName = sellerData.name || sellerData.email?.split('@')[0] || 'بائع'; const bioHtml = sellerData.bio ? `<div class="store-bio">${escapeHTML(sellerData.bio)}</div>` : ''; let productsHtml = '<div class="products-grid" id="storeProductsGrid">'; if (products && products.length) { products.forEach(p => { const img = p.images && p.images[0] ? p.images[0] : (p.image_url || ''); productsHtml += `<div class="product-card" onclick="openProductDetailFromStore('${p.id}')"><div class="product-image"><img src="${img}" loading="lazy" onerror="this.onerror=null;this.parentElement.innerHTML='<div>📦</div>';"> <div class="product-tag">${p.category || 'عام'}</div></div><div class="product-info"><div class="product-title">${escapeHTML(p.name)}</div><div class="product-price">${p.price} ج.م</div>${getProductRatingHTML(p)}<button class="add-to-cart" onclick="event.stopPropagation(); addToCart('${p.id}')"><i class="fas fa-cart-plus"></i> إضافة للسلة</button></div></div>`; }); } else { productsHtml += '<p style="grid-column:span2; text-align:center; padding:30px;">لا توجد منتجات متاحة حالياً</p>'; } productsHtml += '</div>'; container.innerHTML = `<div class="seller-store-header"><div class="seller-store-avatar">${avatarHtml}</div><div class="seller-store-name">${escapeHTML(sellerName)}</div><div class="seller-store-subtitle"><i class="fas fa-store"></i> متجر مسجل على Misar Systems</div>${bioHtml}</div><div class="store-products"><div class="section-title"><i class="fas fa-box"></i> جميع المنتجات</div>${productsHtml}</div>`; showLoading(false); showScreen('storeScreen'); }
+async function showStorePage(identifier) { showLoading(true); let sellerData = null; const isUserId = identifier.startsWith('user_') || (identifier.length > 20 && identifier.includes('-')); let publicError = null; /* تعرض بيانات المتجر العامة عبر RPC محدودة الحقول، دون قراءة user_data مباشرة. */ const rpcName = isUserId ? 'get_public_store' : 'get_public_store_by_username'; const { data: rpcData, error: rpcError } = await supabaseClient.rpc(rpcName, { p_identifier: identifier }); const publicRow = Array.isArray(rpcData) ? rpcData[0] : rpcData; if (!rpcError && publicRow) sellerData = publicRow; else publicError = rpcError; if (!sellerData) { showLoading(false); showToast(publicError ? 'تعذر تحميل بيانات المتجر العامة — تحقق من إعداد get_public_store في Supabase' : 'البائع غير موجود أو اسم المتجر غير صحيح', 'error'); showScreen('homeScreen'); return; } const { data: products } = await supabaseClient.from('products').select('*').eq('user_id', sellerData.id).order('sort_order', { ascending: true, nullsFirst: false }).order('created_at', { ascending: false }); const container = document.getElementById('storeContent'); const avatarUrlRaw = sellerData.image_url || ''; const avatarUrl = isSafeImageUrl(avatarUrlRaw) ? escapeHTML(avatarUrlRaw) : ''; const avatarHtml = avatarUrl ? `<img src="${avatarUrl}" alt="صورة البائع">` : '<i class="fas fa-user" style="font-size:3rem; color:#aaa;"></i>'; const sellerName = sellerData.name || sellerData.email?.split('@')[0] || 'بائع'; const bioHtml = sellerData.bio ? `<div class="store-bio">${escapeHTML(sellerData.bio)}</div>` : ''; let productsHtml = '<div class="products-grid" id="storeProductsGrid">'; if (products && products.length) { products.forEach(p => { const imgRaw = p.images && p.images[0] ? p.images[0] : (p.image_url || ''); const img = isSafeImageUrl(imgRaw) ? escapeHTML(imgRaw) : ''; const imgHtml = img ? `<img src="${img}" loading="lazy" onerror="this.onerror=null;this.parentElement.innerHTML='<div>📦</div>';">` : '<div>📦</div>'; productsHtml += `<div class="product-card" onclick="openProductDetailFromStore('${p.id}')"><div class="product-image">${imgHtml} <div class="product-tag">${escapeHTML(p.category || 'عام')}</div></div><div class="product-info"><div class="product-title">${escapeHTML(p.name)}</div><div class="product-price">${p.price} ج.م</div>${getProductRatingHTML(p)}<button class="add-to-cart" onclick="event.stopPropagation(); addToCart('${p.id}')"><i class="fas fa-cart-plus"></i> إضافة للسلة</button></div></div>`; }); } else { productsHtml += '<p style="grid-column:span2; text-align:center; padding:30px;">لا توجد منتجات متاحة حالياً</p>'; } productsHtml += '</div>'; container.innerHTML = `<div class="seller-store-header"><div class="seller-store-avatar">${avatarHtml}</div><div class="seller-store-name">${escapeHTML(sellerName)}</div><div class="seller-store-subtitle"><i class="fas fa-store"></i> متجر مسجل على Misar Systems</div>${bioHtml}</div><div class="store-products"><div class="section-title"><i class="fas fa-box"></i> جميع المنتجات</div>${productsHtml}</div>`; showLoading(false); showScreen('storeScreen'); }
 function openProductDetailFromStore(productId) { const product = appState.products.find(p => p.id === productId); if (product) openProductDetail(product); else showToast('المنتج غير موجود', 'error'); }
 
 // ===================== إضافة دالة إظهار/إخفاء كلمة المرور =====================
@@ -2542,89 +2543,37 @@ window.deleteSellerConfirm = async function(userId) {
     finally { showLoading(false); }
 };
 
-// ====== كلمات مرور الحسابات (المؤسس يراها دائماً؛ المدراء حسب سياسة المؤسس) ======
-// خريطة كلمات المرور في الذاكرة (تُحمّل مرة عند فتح أي جدول مستخدمين)
+// ====== كلمات مرور الحسابات — أُزيل التخزين النصّي ======
+// لم يعد النظام يخزن أو يعرض كلمات المرور نصاً صريحاً (Hashing والتحقق يتمان في Supabase Auth فقط).
+// أبقينا الخريطة فارغة حتى لا ينكسر أي كود قديم يستدعيها.
 window._passwordsMap = {};
 window._passwordsVisibleToMe = false;
 
 async function loadPasswordsForTables() {
-    try {
-        const { data, error } = await supabaseClient.from('account_credentials').select('user_id, plain_password');
-        if (error) throw error;
-        window._passwordsMap = {};
-        (data || []).forEach(r => { window._passwordsMap[r.user_id] = r.plain_password || ''; });
-        window._passwordsVisibleToMe = true;
-    } catch (e) {
-        console.warn('لا توجد صلاحية لقراءة كلمات المرور (طبيعي لو السياسة مطفية للمدراء):', e.message);
-        window._passwordsVisibleToMe = false;
-    }
+    window._passwordsMap = {};
+    window._passwordsVisibleToMe = false;
 }
 
-// خلية كلمة المرور داخل الجدول (تظهر فقط لمن يملك صلاحية)
+// خلية كلمة المرور داخل الجدول — لا يوجد ما يُعرض
 function passwordCellHtml(userId) {
-    if (!window._passwordsVisibleToMe) return '<span style="color:#bbb;">••••</span>';
-    const pwd = window._passwordsMap[userId] || '';
-    if (!pwd) return '<span style="color:#bbb;">غير محددة</span>';
-    return `<span class="pwd-text" data-pwd="${escapeHTML(pwd)}" style="direction:ltr; font-family:monospace;">${escapeHTML(pwd)}</span>`;
+    return '<span style="color:#bbb;">••••</span>';
 }
 
 // ====== تعديل كلمة مرور حساب (المؤسس فقط) ======
+// لم يعد ممكناً عرض/تعديل كلمة المرور من لوحة التحكم — يُستخدم رابط «نسيت كلمة المرور» (OTP).
 window.editUserPassword = function(userId, userName) {
-    const modal = document.getElementById('userEditModal');
-    const pwdField = document.getElementById('editUserPassword');
-    if (!modal || !pwdField) return;
-    document.getElementById('editingUserId').value = userId;
-    // نملأ الحقول الأخرى من بيانات المستخدم إن كانت متاحة
-    pwdField.value = window._passwordsMap[userId] || '';
-    const titleEl = document.getElementById('userEditModalTitle');
-    if (titleEl && userName) titleEl.textContent = 'تعديل المستخدم: ' + userName + ' — كلمة المرور';
-    modal.classList.add('active');
+    showToast('لأسباب أمنية لا تُعرض كلمات المرور. استخدم خيار «استعادة كلمة المرور» عبر الرمز المرسل للهاتف.', 'warning');
 };
 
-// حفظ كلمة مرور جديدة في جدول account_credentials (العرض فقط؛ المؤسس عبر RLS)
 window.saveUserPassword = async function() {
-    const userId = document.getElementById('editingUserId').value;
-    const pwd = document.getElementById('editUserPassword').value;
-    if (!userId) return;
-    if (!pwd || pwd.length < 6) { showToast('كلمة المرور يجب أن تكون 6 أحرف على الأقل', 'warning'); return; }
-    showLoading(true);
-    try {
-        const { error } = await supabaseClient
-            .from('account_credentials')
-            .upsert({ user_id: userId, plain_password: pwd, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
-        if (error) throw error;
-        window._passwordsMap[userId] = pwd;
-        showToast('تم حفظ كلمة المرور', 'success');
-        closeUserEditModal();
-        // إعادة رسم الجدول النشط
-        const activeTab = document.querySelector('.founder-tab.active, .gm-tab.active');
-        const tabId = activeTab?.dataset.tab || '';
-        if (tabId === 'sellers') loadSellersTable();
-        else if (tabId === 'customers') loadCustomersTable();
-        else if (tabId === 'deliveries' || tabId === 'delivery') loadDeliveriesTable();
-    } catch (err) {
-        showToast(err.message || 'تعذر حفظ كلمة المرور (قد تحتاج صلاحية المؤسس)', 'error');
-    } finally { showLoading(false); }
+    showToast('لأسباب أمنية لا يمكن تعيين كلمة مرور من هنا. استخدم رمز التحقق عبر الهاتف.', 'warning');
 };
 
 // ====== سياسة إظهار كلمات المرور للمدراء (المؤسس فقط) ======
 window.togglePasswordsToManagers = async function() {
+    showToast('عرض كلمات المرور للمدراء أُزيل نهائياً لأسباب أمنية.', 'info');
     const cb = document.getElementById('policyShowPasswords');
-    if (!cb) return;
-    const value = cb.checked ? 'true' : 'false';
-    try {
-        const { error } = await supabaseClient
-            .from('app_settings')
-            .upsert({ setting_key: 'show_passwords_to_managers', setting_value: value, updated_at: new Date().toISOString() }, { onConflict: 'setting_key' });
-        if (error) throw error;
-        showToast(cb.checked ? 'تم تفعيل إظهار كلمات المرور للمدراء' : 'تم إخفاء كلمات المرور عن المدراء', 'success');
-        await loadPasswordsForTables();
-        // إعادة رسم الجداول الظاهرة
-        if (typeof loadSellersTable === 'function') loadSellersTable();
-    } catch (err) {
-        cb.checked = !cb.checked;
-        showToast('تعذر حفظ السياسة: ' + (err.message || ''), 'error');
-    }
+    if (cb) cb.checked = false;
 };
 
 // ====== دوال المستخدمين (عرض كل التفاصيل / تعديل / اتصال) ======
@@ -2635,8 +2584,8 @@ window.viewUserDetails = function(userId) {
             const { data, error } = await supabaseClient.from('user_data').select('*').eq('id', userId).single();
             if (error || !data) throw (error || new Error('تعذر العثور على بيانات المستخدم'));
 
-            // جلب كلمة المرور
-            const pwd = window._passwordsMap[userId] || '';
+            // كلمات المرور لم تعد تُخزن/تُعرض نصاً صريحاً (تُدار عبر Supabase Auth فقط)
+            const pwd = '';
 
             // جلب عدد الطلبات
             let orderCount = 0;
@@ -2666,11 +2615,11 @@ window.viewUserDetails = function(userId) {
             const html = `
                 <div style="display:flex; align-items:center; gap:15px; margin-bottom:15px; border-bottom:1px solid #e0e0e0; padding-bottom:15px;">
                     <div style="width:65px; height:65px; border-radius:50%; background:#e8eaf6; display:flex; align-items:center; justify-content:center; overflow:hidden; font-size:1.8rem; color:#1a237e; flex-shrink:0;">
-                        ${data.image_url ? `<img src="${data.image_url}" style="width:100%; height:100%; object-fit:cover;">` : `<i class="fas fa-user"></i>`}
+                        ${data.image_url ? `<img src="${isSafeImageUrl(data.image_url) ? escapeHTML(data.image_url) : ''}" style="width:100%; height:100%; object-fit:cover;">` : `<i class="fas fa-user"></i>`}
                     </div>
                     <div>
                         <h4 style="margin:0 0 5px; font-size:1.2rem; color:#1a237e;">${escapeHTML(data.name || 'بدون اسم')}</h4>
-                        <div>${statusBadges[data.status] || data.status} | <span style="font-weight:600; color:#555;">${accountTypeLabels[data.account_type] || data.account_type}</span></div>
+                        <div>${statusBadges[data.status] || escapeHTML(data.status || '')} | <span style="font-weight:600; color:#555;">${escapeHTML(accountTypeLabels[data.account_type] || data.account_type || '')}</span></div>
                     </div>
                 </div>
 
@@ -2678,7 +2627,7 @@ window.viewUserDetails = function(userId) {
                     <div><strong><i class="fas fa-phone" style="color:#1a237e;"></i> الهاتف:</strong><br>${data.phone ? `<a href="tel:${escapeHTML(data.phone)}">${escapeHTML(data.phone)}</a>` : '<span style="color:#999;">غير محدد</span>'}</div>
                     <div><strong><i class="fas fa-envelope" style="color:#1a237e;"></i> البريد:</strong><br>${data.email ? `<a href="mailto:${escapeHTML(data.email)}">${escapeHTML(data.email)}</a>` : '<span style="color:#999;">غير محدد</span>'}</div>
 
-                    <div><strong><i class="fas fa-key" style="color:#e65100;"></i> كلمة المرور:</strong><br>${pwd ? `<code style="background:#f5f5f5; padding:2px 6px; border-radius:4px; font-family:monospace; font-weight:bold; color:#d84315;">${escapeHTML(pwd)}</code>` : '<span style="color:#999;">غير متوفرة</span>'}</div>
+                    <div><strong><i class="fas fa-key" style="color:#e65100;"></i> كلمة المرور:</strong><br><span style="color:#999;">محمية (لا تُعرض لأسباب أمنية)</span></div>
                     <div><strong><i class="fas fa-shopping-bag" style="color:#1a237e;"></i> عدد الطلبات:</strong><br><span class="pending-badge">${orderCount}</span></div>
 
                     <div><strong><i class="fas fa-map-marker-alt" style="color:#1a237e;"></i> المحافظة:</strong><br>${escapeHTML(data.governorate || 'غير محددة')}</div>
@@ -2719,10 +2668,7 @@ window.editUser = function(userId) {
             if (addrField) addrField.value = data.address || '';
             const notesField = document.getElementById('editUserAddressNotes');
             if (notesField) notesField.value = data.address_notes || '';
-            const pwdField = document.getElementById('editUserPassword');
-            if (pwdField) {
-                pwdField.value = window._passwordsMap[data.id] || '';
-            }
+            // لا نعبّئ حقل كلمة المرور — لا تُخزن/تُعرض كلمات المرور نصاً صريحاً
             const modalTitle = document.getElementById('userEditModalTitle');
             if (modalTitle) modalTitle.textContent = 'تعديل بيانات المستخدم: ' + (data.name || '');
             document.getElementById('userEditModal').classList.add('active');
@@ -2746,8 +2692,7 @@ window.saveUserEdit = async function() {
     const address = addrField ? addrField.value.trim() : '';
     const notesField = document.getElementById('editUserAddressNotes');
     const address_notes = notesField ? notesField.value.trim() : '';
-    const pwdField = document.getElementById('editUserPassword');
-    const pwd = pwdField ? pwdField.value.trim() : '';
+    // لم يعد هناك حقل كلمة مرور: كلمة المرور تُدار فقط عبر Supabase Auth (OTP عبر الهاتف).
 
     if (!userId) return;
     showLoading(true);
@@ -2761,20 +2706,6 @@ window.saveUserEdit = async function() {
         if (address_notes !== undefined) updatePayload.address_notes = address_notes;
 
         await supabaseClient.from('user_data').update(updatePayload).eq('id', userId);
-
-        // إذا تم إدخال كلمة مرور جديدة، نحفظها تلقائياً أيضاً
-        if (pwd && pwd.length >= 6) {
-            try {
-                await supabaseClient.from('account_credentials').upsert({
-                    user_id: userId,
-                    plain_password: pwd,
-                    updated_at: new Date().toISOString()
-                }, { onConflict: 'user_id' });
-                window._passwordsMap[userId] = pwd;
-            } catch (pErr) {
-                console.warn('تعذر حفظ كلمة المرور في account_credentials:', pErr);
-            }
-        }
 
         showToast('تم تحديث بيانات المستخدم بنجاح', 'success');
         closeUserEditModal();

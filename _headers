@@ -1,0 +1,13 @@
+# MISAR SYSTEMS — Security headers
+# يُطبّق تلقائياً عند النشر على Cloudflare Pages / Netlify
+# (GitHub Pages لا يدعم _headers — استخدم الـ <meta> داخل index.html أيضاً)
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data: blob: https://i.ibb.co https://*.supabase.co; connect-src 'self' https://wwojtkxwmgkrudtevbcb.supabase.co wss://wwojtkxwmgkrudtevbcb.supabase.co https://generativelanguage.googleapis.com https://api.callmebot.com https://graph.facebook.com https://api.twilio.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=(), usb=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+  Cross-Origin-Opener-Policy: same-origin
+  X-XSS-Protection: 0

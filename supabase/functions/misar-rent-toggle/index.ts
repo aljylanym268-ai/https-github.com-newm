@@ -15,24 +15,38 @@ import { serve } from "https://deno.land/std@0.208.0/http/server.ts";
 // @ts-ignore
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
-};
+// ============ CORS (Allowlist) ============
+const ALLOWED_ORIGINS = new Set<string>([
+  "https://www.misarsystems.cloud",
+  "https://misarsystems.cloud",
+]);
+function corsHeadersFor(req: Request): Record<string, string> {
+  const origin = (req.headers.get("Origin") || "").trim();
+  const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  const allowOrigin = ALLOWED_ORIGINS.has(origin) || isLocal ? origin : "https://www.misarsystems.cloud";
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+    "Vary": "Origin",
+    "X-Content-Type-Options": "nosniff",
+  };
+}
+let currentCors: Record<string, string> = {};
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+    headers: { "Content-Type": "application/json", ...currentCors },
   });
 }
 
 const SETTING_KEY = "misar_rent_closed";
 
 serve(async (req) => {
+  currentCors = corsHeadersFor(req);
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: CORS_HEADERS });
+    return new Response("ok", { headers: currentCors });
   }
 
   try {

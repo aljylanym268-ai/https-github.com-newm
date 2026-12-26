@@ -33,17 +33,60 @@ import { serve } from "https://deno.land/std@0.208.0/http/server.ts";
 // @ts-ignore
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
-const CORS_HEADERS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+// ============ CORS (Allowlist) ============
+const ALLOWED_ORIGINS = new Set<string>([
+  "https://www.misarsystems.cloud",
+  "https://misarsystems.cloud",
+]);
+function corsHeadersFor(req: Request): Record<string, string> {
+  const origin = (req.headers.get("Origin") || "").trim();
+  const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  const allowOrigin = ALLOWED_ORIGINS.has(origin) || isLocal ? origin : "https://www.misarsystems.cloud";
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+    "X-Content-Type-Options": "nosniff",
+  };
+}
+let currentCors: Record<string, string> = {};
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+    headers: { "Content-Type": "application/json", ...currentCors },
   });
+}
+
+// ============ حماية من الاستنزاف (Rate Limiting) ============
+const RATE_LIMIT_MAP = new Map<string, { count: number; resetAt: number }>();
+function rateLimit(key: string, maxRequests: number, windowMs: number): boolean {
+  const now = Date.now();
+  const entry = RATE_LIMIT_MAP.get(key);
+  if (!entry || now > entry.resetAt) {
+    RATE_LIMIT_MAP.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxRequests) return false;
+  entry.count++;
+  return true;
+}
+function clientIp(req: Request): string {
+  return (req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
+          req.headers.get("cf-connecting-ip") || "unknown");
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of RATE_LIMIT_MAP.entries()) {
+    if (now > v.resetAt) RATE_LIMIT_MAP.delete(k);
+  }
+}, 5 * 60 * 1000);
+
+// ============ كلمة المرور القوية ============
+function isStrongPassword(p: string): boolean {
+  if (p.length < 8 || p.length > 72) return false;
+  return /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p);
 }
 
 // ---------- أدوات مساعدة ----------
@@ -180,7 +223,8 @@ async function sendOtp(phoneIntl: string, code: string): Promise<{ ok: boolean; 
 // ---------- المعالج ----------
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
+  currentCors = corsHeadersFor(req);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: currentCors });
   if (req.method !== "POST") return json({ ok: false, error: "Method not allowed" }, 405);
 
   try {
@@ -195,6 +239,22 @@ serve(async (req) => {
     const body = await req.json().catch(() => ({} as Record<string, unknown>));
     const step = String(body.step || "").trim();
     const nowIso = new Date().toISOString();
+    const ip = clientIp(req);
+
+    // ---------- حدود معدل عامة لكل IP حسب الخطوة ----------
+    if (step === "send") {
+      if (!rateLimit("otp:send:ip:" + ip, 10, 15 * 60 * 1000)) {
+        return json({ ok: false, error: "rate_limited", message: "محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة." }, 429);
+      }
+    } else if (step === "verify") {
+      if (!rateLimit("otp:verify:ip:" + ip, 30, 15 * 60 * 1000)) {
+        return json({ ok: false, error: "rate_limited", message: "محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة." }, 429);
+      }
+    } else if (step === "reset") {
+      if (!rateLimit("otp:reset:ip:" + ip, 20, 15 * 60 * 1000)) {
+        return json({ ok: false, error: "rate_limited", message: "محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة." }, 429);
+      }
+    }
 
     // ---------- step = "send" ----------
     if (step === "send") {
@@ -290,14 +350,12 @@ serve(async (req) => {
       // 5) الإرسال
       const sendRes = await sendOtp(phoneIntl, code);
       if (!sendRes.ok) {
+        // لا نرجع أي تفاصيل تشخيصية للعميل أبداً — تُسجّل في الخادم فقط
         console.error("send otp failed:", sendRes.detail);
-        // تفاصيل التشخيص فقط عند ترويسة x-debug-otp: 1 (لن تُستخدم في الإنتاج)
-        const includeDetail = req.headers.get("x-debug-otp") === "1";
         return json({
           ok: false,
           error: "send_failed",
           message: "تعذّر إرسال الرمز الآن. حاول مرة أخرى بعد قليل أو تواصل مع الدعم.",
-          ...(includeDetail ? { debug_detail: sendRes.detail, debug_channel: sendRes.channel } : {}),
         }, 502);
       }
 
@@ -389,11 +447,12 @@ serve(async (req) => {
       if (!email || !/^\d{6}$/.test(code) || !resetToken) {
         return json({ ok: false, error: "invalid_input", message: "بيانات ناقصة أو غير صالحة." }, 400);
       }
-      if (newPassword.length < 6) {
-        return json({ ok: false, error: "weak_password", message: "كلمة المرور يجب أن تكون 6 أحرف على الأقل." }, 400);
-      }
-      if (newPassword.length > 72) {
-        return json({ ok: false, error: "weak_password", message: "كلمة المرور طويلة جداً (الحد 72 حرفاً)." }, 400);
+      if (!isStrongPassword(newPassword)) {
+        return json({
+          ok: false,
+          error: "weak_password",
+          message: "كلمة المرور يجب أن تكون 8 أحرف على الأقل وتحتوي حرفاً كبيراً وحرفاً صغيراً ورقماً.",
+        }, 400);
       }
 
       // أحدث طلب موثّق وغير مستخدم

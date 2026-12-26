@@ -144,14 +144,19 @@ function visitsFunctionUrl() {
     return `${SUPABASE_URL}/functions/v1/misar-visit-counter`;
 }
 
-async function callVisitCounter(action, extraHeaders) {
+async function callVisitCounter(action, extraHeaders, bodyExtra) {
     const { data: { session } } = await supabaseClient.auth.getSession();
     const headers = Object.assign({ 'Content-Type': 'application/json' }, extraHeaders || {});
     if (session && session.access_token) headers['Authorization'] = 'Bearer ' + session.access_token;
+    const body = Object.assign({ action }, bodyExtra || {});
+    if (action === 'visit') {
+        const id = buildPresenceIdentity();
+        body.who = { name: id.name, type: id.type, phone: id.phone, governorate: id.governorate, center: id.center, page: id.page };
+    }
     const res = await fetch(visitsFunctionUrl(), {
         method: 'POST',
         headers,
-        body: JSON.stringify({ action })
+        body: JSON.stringify(body)
     });
     let payload = {};
     try { payload = await res.json(); } catch (e) { payload = {}; }
@@ -246,6 +251,87 @@ async function resetVisitsCounters() {
     }
 }
 
+// ---------- 4.5) إحصائيات الزيارات الكاملة (تفاصيل كل زيارة) ----------
+async function loadVisitDetails() {
+    if (!window.supabaseClient) return;
+    const tbody = document.getElementById('visitDetailsTableBody');
+    const summaryEl = document.getElementById('visitDetailsSummary');
+    if (!tbody) return;
+    try {
+        const { data, error } = await supabaseClient
+            .from('visit_details')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(500);
+        if (error) throw error;
+        const rows = data || [];
+
+        // ملخص: مين فتح وكام مرة
+        const byVisitor = {};
+        rows.forEach(r => {
+            const key = r.phone || r.user_id || r.ip_address || r.name || 'غير معروف';
+            if (!byVisitor[key]) byVisitor[key] = { name: r.name || 'زائر', type: r.account_type || 'guest', phone: r.phone || '', loc: [r.governorate, r.center].filter(Boolean).join(' - '), count: 0, last: r.created_at, pages: {} };
+            byVisitor[key].count++;
+            byVisitor[key].pages[r.page || '-'] = (byVisitor[key].pages[r.page || '-'] || 0) + 1;
+            if (new Date(r.created_at) > new Date(byVisitor[key].last)) byVisitor[key].last = r.created_at;
+        });
+
+        if (summaryEl) {
+            const visitors = Object.values(byVisitor).sort((a, b) => b.count - a.count);
+            summaryEl.innerHTML = visitors.length === 0
+                ? '<tr><td colspan="5" style="text-align:center;">لا توجد بيانات بعد</td></tr>'
+                : visitors.map(v => `<tr>
+                    <td>${esc2(v.name)}</td>
+                    <td>${esc2(accountTypeLabel(v.type))}</td>
+                    <td dir="ltr">${esc2(v.phone || '-')}</td>
+                    <td>${esc2(v.loc || '-')}</td>
+                    <td><b style="color:#1565c0;">${v.count}</b> مرة</td>
+                    <td>${esc2(Object.entries(v.pages).map(([p, c]) => `${p} (${c})`).join('، '))}</td>
+                </tr>`).join('');
+        }
+
+        if (rows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;">لا توجد زيارات مسجلة بعد</td></tr>';
+        } else {
+            tbody.innerHTML = rows.map(r => {
+                const d = new Date(r.created_at);
+                const dt = d.toLocaleString('ar-EG', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+                return `<tr>
+                    <td>${esc2(r.name || 'زائر')}</td>
+                    <td>${esc2(accountTypeLabel(r.account_type))}</td>
+                    <td dir="ltr">${esc2(r.phone || '-')}</td>
+                    <td>${esc2([r.governorate, r.center].filter(Boolean).join(' - ') || '-')}</td>
+                    <td>${esc2(r.page || '-')}</td>
+                    <td>${esc2(r.device || '-')}</td>
+                    <td dir="ltr">${esc2(r.ip_address || '-')}</td>
+                    <td>${dt}</td>
+                </tr>`;
+            }).join('');
+        }
+    } catch (err) {
+        console.error('خطأ في تحميل تفاصيل الزيارات:', err);
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#c62828;">تعذر التحميل: ${esc2(err.message)}</td></tr>`;
+    }
+}
+
+function esc2(v) { return typeof escapeHTML === 'function' ? escapeHTML(String(v ?? '')) : String(v ?? ''); }
+function accountTypeLabel(t) {
+    return t === 'guest' ? 'ضيف' : t === 'founder' ? 'مؤسس' : t === 'seller' ? 'بائع' :
+        t === 'delivery' ? 'مندوب' : t === 'general_manager' ? 'مدير عام' : t === 'admin' ? 'مدير' : 'عميل';
+}
+
+async function clearVisitDetails() {
+    if (!confirm('هل تريد فعلاً مسح كل تفاصيل الزيارات؟ لا يمكن الرجوع.')) return;
+    try {
+        await callVisitCounter('clear_details');
+        await loadVisitDetails();
+        alert('تم مسح كل التفاصيل بنجاح');
+    } catch (err) {
+        console.error('خطأ في مسح التفاصيل:', err);
+        alert('تعذر المسح: ' + err.message);
+    }
+}
+
 // ---------- 5) تهيئة لوحة المؤسس (تحديث لحظي) ----------
 function initFounderOnlineTab() {
     if (!appState.user || appState.userData?.account_type !== 'founder') return;
@@ -258,6 +344,10 @@ function initFounderOnlineTab() {
         loadVisitsCounters();
         updateOnlineBadge();
     }, 10000);
+    // تحميل تفاصيل الزيارات عند فتح التبويب
+    if (typeof loadVisitDetails === 'function') loadVisitDetails();
+    if (window.__visitDetailsTimer) clearInterval(window.__visitDetailsTimer);
+    window.__visitDetailsTimer = setInterval(loadVisitDetails, 30000);
 }
 
 window.initOnlineTracking = initOnlineTracking;
@@ -268,3 +358,5 @@ window.loadVisitsCounters = loadVisitsCounters;
 window.refreshOnlineVisits = refreshOnlineVisits;
 window.resetVisitsCounters = resetVisitsCounters;
 window.trackDailyVisit = trackDailyVisit;
+window.loadVisitDetails = loadVisitDetails;
+window.clearVisitDetails = clearVisitDetails;

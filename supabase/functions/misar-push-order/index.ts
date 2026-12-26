@@ -2,16 +2,29 @@ import { serve } from "https://deno.land/std@0.208.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 import webpush from "npm:web-push@3.6.7";
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+// ============ CORS (Allowlist) ============
+const ALLOWED_ORIGINS = new Set<string>([
+  "https://www.misarsystems.cloud",
+  "https://misarsystems.cloud",
+]);
+function corsHeadersFor(req: Request): Record<string, string> {
+  const origin = (req.headers.get("Origin") || "").trim();
+  const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  const allowOrigin = ALLOWED_ORIGINS.has(origin) || isLocal ? origin : "https://www.misarsystems.cloud";
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+    "X-Content-Type-Options": "nosniff",
+  };
+}
+let currentCors: Record<string, string> = {};
 const ORDER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+    headers: { ...currentCors, "Content-Type": "application/json" },
   });
 
 function getServiceClient() {
@@ -298,7 +311,8 @@ async function sendAnnouncement(
 }
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
+  currentCors = corsHeadersFor(req);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: currentCors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   let admin: ReturnType<typeof getServiceClient>;

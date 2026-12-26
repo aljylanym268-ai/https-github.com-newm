@@ -27,16 +27,29 @@
 import { serve } from "https://deno.land/std@0.208.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-};
+// ============ CORS (Allowlist) ============
+const ALLOWED_ORIGINS = new Set<string>([
+  "https://www.misarsystems.cloud",
+  "https://misarsystems.cloud",
+]);
+function corsHeadersFor(req: Request): Record<string, string> {
+  const origin = (req.headers.get("Origin") || "").trim();
+  const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  const allowOrigin = ALLOWED_ORIGINS.has(origin) || isLocal ? origin : "https://www.misarsystems.cloud";
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Vary": "Origin",
+    "X-Content-Type-Options": "nosniff",
+  };
+}
+let currentCors: Record<string, string> = {};
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+    headers: { ...currentCors, "Content-Type": "application/json" },
   });
 
 // ============================ الإعدادات ============================
@@ -257,7 +270,8 @@ async function recordAttempt(
 
 // ============================ المعالج ============================
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
+  currentCors = corsHeadersFor(req);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: currentCors });
 
   // ===== Webhook Verification من Meta (GET) =====
   // GET /functions/v1/misar-whatsapp
@@ -285,7 +299,7 @@ serve(async (req) => {
       // Meta expects the raw challenge as plain text with HTTP 200
       return new Response(challenge ?? "", {
         status: 200,
-        headers: { ...CORS_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
+        headers: { ...currentCors, "Content-Type": "text/plain; charset=utf-8" },
       });
     }
 

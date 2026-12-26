@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Misar Systems | مسار سيستمز</title>
     <meta name="theme-color" content="#1a237e">
+    <!-- ====== Security headers (طبقة أولى — الخادم يضيف طبقة ثانية عبر _headers) ====== -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data: blob: https://i.ibb.co https://*.supabase.co; connect-src 'self' https://wwojtkxwmgkrudtevbcb.supabase.co wss://wwojtkxwmgkrudtevbcb.supabase.co https://generativelanguage.googleapis.com https://api.callmebot.com https://graph.facebook.com https://api.twilio.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <meta http-equiv="X-Content-Type-Options" content="nosniff">
 <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="manifest" href="manifest.json">
@@ -1471,6 +1475,37 @@
                         </tbody>
                     </table>
                 </div>
+
+                <!-- إحصائيات الزيارات الكاملة -->
+                <div class="founder-card" style="margin-top:20px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                        <h4><i class="fas fa-chart-bar"></i> الإحصائيات الكاملة — مين فتح وكام مرة</h4>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button class="refresh-stats-btn" onclick="loadVisitDetails()"><i class="fas fa-sync-alt"></i> تحديث</button>
+                            <button class="refresh-stats-btn" onclick="clearVisitDetails()" style="background:linear-gradient(135deg,#c62828,#e53935);"><i class="fas fa-eraser"></i> مسح كل التفاصيل</button>
+                        </div>
+                    </div>
+
+                    <h5 style="margin:14px 0 8px;"><i class="fas fa-user-check"></i> ملخص الزوّار (مين فتح وكم مرة)</h5>
+                    <div style="overflow-x:auto;">
+                    <table class="founder-table">
+                        <thead><tr><th>الاسم</th><th>نوع الحساب</th><th>رقم التليفون</th><th>المحافظة / المركز</th><th>عدد المرات</th><th>الصفحات اللي فتحها</th></tr></thead>
+                        <tbody id="visitDetailsSummary">
+                            <tr><td colspan="6" style="text-align:center;">جاري التحميل...</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+
+                    <h5 style="margin:18px 0 8px;"><i class="fas fa-list"></i> كل زيارة بالتفصيل (آخر 500 زيارة)</h5>
+                    <div style="overflow-x:auto;">
+                    <table class="founder-table">
+                        <thead><tr><th>الاسم</th><th>نوع الحساب</th><th>رقم التليفون</th><th>المحافظة / المركز</th><th>الصفحة</th><th>الجهاز</th><th>IP</th><th>التاريخ والوقت</th></tr></thead>
+                        <tbody id="visitDetailsTableBody">
+                            <tr><td colspan="8" style="text-align:center;">جاري التحميل...</td></tr>
+                        </tbody>
+                    </table>
+                    </div>
+                </div>
             </div>
 
             <!-- تبويب إدارة المدير العام (General Manager) -->
@@ -1506,14 +1541,8 @@
                     <div id="gmPermissionsGrid" class="gm-perm-grid"></div>
 
                     <div class="gm-perm-card" style="margin-top:18px;">
-                        <div class="gm-perm-title"><i class="fas fa-lock"></i> سياسة إظهار كلمات المرور</div>
-                        <div class="gm-perm-actions">
-                            <label class="gm-perm-check">
-                                <input type="checkbox" id="policyShowPasswords" onchange="togglePasswordsToManagers()">
-                                <span>السماح للمدراء برؤية كلمات مرور الحسابات</span>
-                            </label>
-                        </div>
-                        <p style="color:#888; font-size:0.78rem; margin-top:8px;">عند الإيقاف (الافتراضي): المؤسس فقط يرى كلمات المرور. عند التفعيل: المدراء العامون يرايها أيضاً في جداول المستخدمين.</p>
+                        <div class="gm-perm-title"><i class="fas fa-lock"></i> كلمات المرور محمية</div>
+                        <p style="color:#888; font-size:0.78rem; margin-top:8px;">لأسباب أمنية لم يعد النظام يخزن أو يعرض كلمات المرور بصورة نصية لأي حساب (لا المؤسس ولا المدراء). لإعادة تعيين كلمة مرور مستخدم استخدم زر «نسيت كلمة المرور» في شاشة الدخول ليصله رمز تحقق على هاتفه.</p>
                     </div>
                 </div>
             </div>
@@ -2176,7 +2205,6 @@
             </div>
             <div class="input-group"><label class="input-label">العنوان بالتفصيل</label><input type="text" id="editUserAddress" class="input-field"></div>
             <div class="input-group"><label class="input-label">ملاحظات العنوان</label><input type="text" id="editUserAddressNotes" class="input-field"></div>
-            <div class="input-group"><label class="input-label">كلمة المرور</label><input type="text" id="editUserPassword" class="input-field" placeholder="أدخل كلمة المرور الجديدة" style="direction:ltr;"></div>
             <div style="display:flex; gap:10px; margin-top:20px;"><button class="login-btn" style="flex:1;" onclick="saveUserEdit()">حفظ البيانات</button><button class="google-btn" style="flex:1;" onclick="closeUserEditModal()">إلغاء</button></div>
         </div>
     </div>
